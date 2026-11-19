@@ -1,0 +1,14 @@
+#!/bin/sh
+# Ubuntu: the image was built for a Raspberry Pi. Keep its Pi kernel tooling
+# from trying to write a Pi boot partition when packages update.
+if [ -x /usr/sbin/flash-kernel ] && ! dpkg-divert --list /usr/sbin/flash-kernel | grep -q s7buntu; then
+	dpkg-divert --package s7buntu --divert /usr/sbin/flash-kernel.raspi --rename /usr/sbin/flash-kernel
+	printf '#!/bin/sh\n# S7-buntu: the tablet boots its own kernel; nothing to flash.\nexit 0\n' > /usr/sbin/flash-kernel
+	chmod 755 /usr/sbin/flash-kernel
+	echo "flash-kernel diverted"
+fi
+# Pi kernels and firmware are never booted here; hold them so updates stay small
+if [ ! -e /var/lib/s7buntu/apt-held ] && command -v apt-mark >/dev/null; then
+	apt-mark hold $(dpkg-query -W -f '${Package}\n' 'linux-*raspi*' 'linux-firmware-raspi*' 2>/dev/null) >/dev/null 2>&1
+	touch /var/lib/s7buntu/apt-held
+fi

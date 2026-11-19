@@ -1,0 +1,47 @@
+name: Tablet kernel
+
+# Builds the mainline device package and publishes it as the "kernel-latest"
+# release, where the S7-buntu app looks for it (Settings -> Kernel releases).
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["devices/gts7-mainline/**", "installer/**", "overlay/**"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential bc bison flex libssl-dev \
+            libelf-dev cpio kmod gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu xz-utils ccache
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-${{ hashFiles('devices/gts7-mainline/**') }}
+          restore-keys: ccache-
+      - name: Build
+        run: |
+          export PATH=/usr/lib/ccache:$PATH CCACHE_DIR=$HOME/.cache/ccache
+          devices/gts7-mainline/build.sh "$RUNNER_TEMP/kernel"
+          cd "$RUNNER_TEMP/kernel"
+          sha256sum s7buntu-kernel-mainline.tar.xz | cut -d' ' -f1 > s7buntu-kernel-mainline.tar.xz.sha256
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/kernel"
+          gh release view kernel-latest >/dev/null 2>&1 || \
+            gh release create kernel-latest --prerelease --title "Tablet kernel (latest)" \
+              --notes "Mainline kernel device package for the Galaxy Tab S7, used by the S7-buntu app."
+          gh release upload kernel-latest s7buntu-kernel-mainline.tar.xz \
+            s7buntu-kernel-mainline.tar.xz.sha256 --clobber

@@ -1,0 +1,57 @@
+#!/bin/bash
+# S7-buntu boot-time setup. Cheap when there is nothing to do, so it runs every
+# boot; firmware is copied once per tablet and refreshed if the source changes.
+set -u
+FW=/usr/lib/firmware
+STATE=/var/lib/s7buntu
+LOG=$STATE/firstboot.log
+mkdir -p $STATE
+exec >>$LOG 2>&1
+echo "== $(date -Is) S7-buntu firstboot"
+
+part() {
+	for u in /sys/class/block/*/uevent; do
+		grep -qix "PARTNAME=$1" "$u" && { d=${u%/uevent}; echo /dev/${d##*/}; return 0; }
+	done
+	return 1
+}
+
+# ---- device firmware from the tablet's own partitions ---------------------
+# DSP, video and GPU zap images are signed for this tablet and are never
+# downloaded. NON-HLOS ("apnhlos") holds them as split .mdt/.bNN files.
+copy_firmware() {
+	src=$(part apnhlos) || { echo "no apnhlos partition"; return 1; }
+	stamp="$(blockdev --getsize64 "$src" 2>/dev/null) $(head -c 1048576 "$src" | sha256sum | cut -c1-16)"
+	[ "$(cat $STATE/firmware 2>/dev/null)" = "$stamp" ] && return 0
+	m=$(mktemp -d)
+	mount -o ro "$src" "$m" || { rmdir "$m"; return 1; }
+	img=$m/image; [ -d "$img" ] || img=$m
+	dst=$FW/qcom/sm8250/gts7xl
+	mkdir -p "$dst"
+	# Names the device tree asks for -> stock image names
+	for pair in adsp:adsp cdsp:cdsp slpi:slpi venus:venus; do
+		want=${pair%%:*}; have=${pair#*:}
+		[ -e "$img/$have.mdt" ] || continue
+		/usr/libexec/s7buntu/pil-squasher "$dst/$want.mbn" "$img/$have.mdt" && echo "firmware: $want.mbn"
+	done
+	if [ -e "$img/a650_zap.mdt" ]; then
+		/usr/libexec/s7buntu/pil-squasher "$FW/qcom/sm8250/a650_zap.mbn" "$img/a650_zap.mdt" && echo "firmware: a650_zap.mbn"
+	fi
+	umount "$m"; rmdir "$m"
+	echo "$stamp" > $STATE/firmware
+	# Remote processors asked for their firmware before it existed; retry now
+	for r in /sys/class/remoteproc/remoteproc*; do
+		[ "$(cat $r/state 2>/dev/null)" = offline ] && echo start > $r/state 2>/dev/null
+	done
+	return 0
+}
+copy_firmware || echo "firmware copy failed"
+
+# ---- settings defaults ------------------------------------------------------
+if [ /usr/share/glib-2.0/schemas -nt $STATE/schemas ] 2>/dev/null || [ ! -e $STATE/schemas ]; then
+	glib-compile-schemas /usr/share/glib-2.0/schemas && touch $STATE/schemas
+fi
+
+# Distribution-specific steps
+[ -x /usr/libexec/s7buntu/firstboot-distro ] && /usr/libexec/s7buntu/firstboot-distro
+exit 0

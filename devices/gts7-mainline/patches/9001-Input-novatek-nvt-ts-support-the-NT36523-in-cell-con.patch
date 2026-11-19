@@ -1,0 +1,98 @@
+From ff48ded3ba105552f4522b88fd6fb17a89806125 Mon Sep 17 00:00:00 2001
+From: s7buntu <s7buntu@localhost>
+Date: Thu, 19 Nov 2026 16:25:12 +0000
+Subject: [PATCH 9001/9002] Input: novatek-nvt-ts: support the NT36523 in-cell
+ controller
+
+The NT36523 in the Galaxy Tab S7 is a TDDI part: the touch block shares
+power and reset with the display panel. Make the reset GPIO optional,
+leave supplies and reset alone after probing such parts, and allow a
+chip whose id byte is not known yet (it is logged instead).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ drivers/input/touchscreen/novatek-nvt-ts.c | 27 +++++++++++++++++-----
+ 1 file changed, 21 insertions(+), 6 deletions(-)
+
+diff --git a/drivers/input/touchscreen/novatek-nvt-ts.c b/drivers/input/touchscreen/novatek-nvt-ts.c
+index 0f771f681..9da7e3b2c 100644
+--- a/drivers/input/touchscreen/novatek-nvt-ts.c
++++ b/drivers/input/touchscreen/novatek-nvt-ts.c
+@@ -49,6 +49,11 @@ static const int nvt_ts_irq_type[4] = {
+ 
+ struct nvt_ts_i2c_chip_data {
+ 	u8 chip_id;
++	/*
++	 * In-cell (TDDI) controllers share power and reset with the display
++	 * panel; the touch driver must leave both alone.
++	 */
++	bool shared_with_panel;
+ };
+ 
+ struct nvt_ts_data {
+@@ -234,7 +239,7 @@ static int nvt_ts_probe(struct i2c_client *client)
+ 		return error;
+ 	}
+ 
+-	data->reset_gpio = devm_gpiod_get(dev, "reset", GPIOD_OUT_LOW);
++	data->reset_gpio = devm_gpiod_get_optional(dev, "reset", GPIOD_OUT_LOW);
+ 	error = PTR_ERR_OR_ZERO(data->reset_gpio);
+ 	if (error) {
+ 		regulator_bulk_disable(ARRAY_SIZE(data->regulators), data->regulators);
+@@ -246,8 +251,10 @@ static int nvt_ts_probe(struct i2c_client *client)
+ 	msleep(100);
+ 	error = nvt_ts_read_data(data->client, NVT_TS_PARAMETERS_START,
+ 				 data->buf, NVT_TS_PARAMS_SIZE);
+-	gpiod_set_value_cansleep(data->reset_gpio, 1); /* Put back in reset */
+-	regulator_bulk_disable(ARRAY_SIZE(data->regulators), data->regulators);
++	if (!chip->shared_with_panel) {
++		gpiod_set_value_cansleep(data->reset_gpio, 1); /* Put back in reset */
++		regulator_bulk_disable(ARRAY_SIZE(data->regulators), data->regulators);
++	}
+ 	if (error)
+ 		return error;
+ 
+@@ -259,14 +266,14 @@ static int nvt_ts_probe(struct i2c_client *client)
+ 	if (width > NVT_TS_MAX_SIZE || height >= NVT_TS_MAX_SIZE ||
+ 	    data->max_touches > NVT_TS_MAX_TOUCHES ||
+ 	    irq_type >= ARRAY_SIZE(nvt_ts_irq_type) ||
+-	    data->buf[NVT_TS_PARAMS_CHIP_ID] != chip->chip_id) {
++	    (chip->chip_id && data->buf[NVT_TS_PARAMS_CHIP_ID] != chip->chip_id)) {
+ 		dev_err(dev, "Unsupported touchscreen parameters: %*ph\n",
+ 			NVT_TS_PARAMS_SIZE, data->buf);
+ 		return -EIO;
+ 	}
+ 
+-	dev_dbg(dev, "Detected %dx%d touchscreen with %d max touches\n",
+-		width, height, data->max_touches);
++	dev_info(dev, "Detected %dx%d touchscreen with %d max touches (chip id %#04x)\n",
++		 width, height, data->max_touches, data->buf[NVT_TS_PARAMS_CHIP_ID]);
+ 
+ 	if (data->buf[NVT_TS_PARAMS_MAX_BUTTONS])
+ 		dev_warn(dev, "Touchscreen buttons are not supported\n");
+@@ -318,7 +325,14 @@ static const struct nvt_ts_i2c_chip_data nvt_nt36672a_ts_data = {
+ 	.chip_id = 0x08,
+ };
+ 
++/* NT36523 TDDI (Galaxy Tab S7): chip id not known yet, so it is not checked */
++static const struct nvt_ts_i2c_chip_data nvt_nt36523_ts_data = {
++	.chip_id = 0,
++	.shared_with_panel = true,
++};
++
+ static const struct of_device_id nvt_ts_of_match[] = {
++	{ .compatible = "novatek,nt36523-ts", .data = &nvt_nt36523_ts_data },
+ 	{ .compatible = "novatek,nt11205-ts", .data = &nvt_nt11205_ts_data },
+ 	{ .compatible = "novatek,nt36672a-ts", .data = &nvt_nt36672a_ts_data },
+ 	{ }
+@@ -326,6 +340,7 @@ static const struct of_device_id nvt_ts_of_match[] = {
+ MODULE_DEVICE_TABLE(of, nvt_ts_of_match);
+ 
+ static const struct i2c_device_id nvt_ts_i2c_id[] = {
++	{ .name = "nt36523-ts", .driver_data = (unsigned long)&nvt_nt36523_ts_data },
+ 	{ .name = "nt11205-ts", .driver_data = (unsigned long)&nvt_nt11205_ts_data },
+ 	{ .name = "nt36672a-ts", .driver_data = (unsigned long)&nvt_nt36672a_ts_data },
+ 	{ }
+-- 
+2.43.0
+

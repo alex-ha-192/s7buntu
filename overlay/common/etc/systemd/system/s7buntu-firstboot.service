@@ -1,0 +1,15 @@
+[Unit]
+Description=S7-buntu: tablet firmware and settings
+Documentation=file:///usr/share/doc/s7buntu/README
+DefaultDependencies=no
+After=local-fs.target
+Before=display-manager.service systemd-user-sessions.service bluetooth.service NetworkManager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/s7buntu/firstboot
+RemainAfterExit=yes
+TimeoutStartSec=120
+
+[Install]
+WantedBy=multi-user.target

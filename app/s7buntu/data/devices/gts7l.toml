@@ -1,0 +1,19 @@
+id = "gts7l"
+name = "Galaxy Tab S7 (LTE)"
+models = ["SM-T875", "SM-T875N"]
+codename = "gts7l"
+soc = "Qualcomm Snapdragon 865+ (SM8250)"
+screen = "11-inch 2560x1600 LCD, touch, S Pen"
+# Partition names as they appear in the tablet's PIT (Download Mode)
+[partitions]
+boot = "BOOT"
+dtbo = "DTBO"
+vbmeta = "VBMETA"
+userdata = "USERDATA"
+[partition_sizes]
+boot = 71303168
+dtbo = 10485760
+[download_mode]
+usb_vendor = 0x04e8
+usb_products = [0x685d, 0x6860]
+keys = "Power off. Hold Volume Up + Volume Down and plug in the USB cable."

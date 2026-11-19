@@ -1,0 +1,2 @@
+# S7-buntu: the Raspberry Pi image seeds cloud-init from a boot partition the
+# tablet does not have; GNOME Initial Setup creates the user instead.

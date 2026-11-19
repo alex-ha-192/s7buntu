@@ -1,0 +1,41 @@
+name: App
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test-and-build:
+    # Oldest supported runner: the AppImage needs the glibc it was built with
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake g++ libusb-1.0-0-dev patchelf \
+            librsvg2-bin e2fsprogs btrfs-progs dosfstools fdisk gcc-aarch64-linux-gnu \
+            qemu-user-static mkbootimg libegl1 libxkbcommon0
+      - name: Tests
+        run: |
+          pip install pytest PySide6-Essentials
+          python -m pytest -q tests
+      - name: AppImage
+        run: packaging/build-appimage.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: S7-buntu-AppImage
+          path: build/*.AppImage
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" build/*.AppImage --title "S7-buntu $GITHUB_REF_NAME" --generate-notes

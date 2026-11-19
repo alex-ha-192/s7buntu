@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+"""Join a Qualcomm split firmware image (.mdt + .bNN) into one .mbn.
+
+Equivalent to linux-msm/pil-squasher: every program header's data is taken from
+the matching .bNN file (or from the .mdt itself when it is already embedded)
+and placed at the segment's file offset in the output.
+"""
+import os
+import struct
+import sys
+
+
+def squash(out_path, mdt_path):
+    with open(mdt_path, "rb") as f:
+        mdt = f.read()
+    if mdt[:4] != b"\x7fELF":
+        raise SystemExit(f"{mdt_path}: not an ELF file")
+    is64 = mdt[4] == 2
+    if is64:
+        e_phoff, = struct.unpack_from("<Q", mdt, 0x20)
+        e_phentsize, e_phnum = struct.unpack_from("<HH", mdt, 0x36)
+    else:
+        e_phoff, = struct.unpack_from("<I", mdt, 0x1C)
+        e_phentsize, e_phnum = struct.unpack_from("<HH", mdt, 0x2A)
+    base = mdt_path[:-4]
+    tmp = out_path + ".tmp"
+    with open(tmp, "wb") as out:
+        out.write(mdt)
+        for i in range(e_phnum):
+            off = e_phoff + i * e_phentsize
+            if is64:
+                _type, _flags, p_offset, _va, _pa, p_filesz = struct.unpack_from("<IIQQQQ", mdt, off)
+            else:
+                _type, p_offset, _va, _pa, p_filesz = struct.unpack_from("<IIIII", mdt, off)
+            if p_filesz == 0:
+                continue
+            seg = f"{base}.b{i:02d}"
+            if os.path.exists(seg):
+                with open(seg, "rb") as s:
+                    data = s.read()
+            elif p_offset + p_filesz <= len(mdt):
+                data = mdt[p_offset:p_offset + p_filesz]
+            else:
+                raise SystemExit(f"{seg}: missing segment")
+            out.seek(p_offset)
+            out.write(data)
+    os.replace(tmp, out_path)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 3:
+        raise SystemExit("usage: pil-squasher OUT.mbn IN.mdt")
+    os.makedirs(os.path.dirname(os.path.abspath(sys.argv[1])), exist_ok=True)
+    squash(sys.argv[1], sys.argv[2])

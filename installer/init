@@ -1,0 +1,198 @@
+#!/bin/busybox sh
+# S7-buntu initramfs (built into the kernel image).
+#
+# Two jobs:
+#  * installer: when userdata holds no Linux root filesystem, bring up USB
+#    networking and let the S7-buntu app on the PC stream the system in
+#    (s7tool serve on 172.16.42.1:7070);
+#  * boot: mount the root filesystem on userdata, keep kernel modules and the
+#    device overlay in sync, then hand over to the distribution's systemd.
+#
+# Kernel command line options (set by the S7-buntu app when it builds boot.img):
+#   s7.distro=ubuntu|fedora   which overlay to apply
+#   s7.install                force installer mode
+#   s7.shell                  stop in a debug shell (USB telnet) instead of booting
+B=/bin/busybox
+$B --install -s /bin
+export PATH=/bin
+mkdir -p /proc /sys /dev /run /tmp /mnt/r
+mount -t proc proc /proc
+mount -t sysfs sys /sys
+mount -t devtmpfs dev /dev
+mkdir -p /dev/pts /run/s7buntu
+mount -t devpts devpts /dev/pts
+mount -t tmpfs run /run 2>/dev/null; mkdir -p /run/s7buntu
+mkdir -p /sys/fs/pstore && mount -t pstore pstore /sys/fs/pstore 2>/dev/null
+mount -t configfs configfs /sys/kernel/config 2>/dev/null
+
+VERSION=$(cat /s7/VERSION 2>/dev/null || echo dev)
+LOG=/run/s7buntu/init.log
+# (moved into the new root as /run/s7buntu/init.log)
+log() {
+	echo "s7buntu: $*" >> $LOG
+	echo "s7buntu: $*" > /dev/kmsg
+	# The firmware framebuffer console shows progress on the tablet itself
+	echo "$*" > /dev/tty0 2>/dev/null
+}
+log "S7-buntu initramfs $VERSION, kernel $(uname -r)"
+
+CMDLINE=$(cat /proc/cmdline)
+arg() { for w in $CMDLINE; do case "$w" in "$1"=*) echo "${w#*=}"; return;; "$1") echo 1; return;; esac; done; }
+DISTRO=$(arg s7.distro)
+case "$DISTRO" in *[!a-z0-9-]*) DISTRO= ;; esac
+
+# ---- find userdata -------------------------------------------------------
+find_part() {
+	for u in /sys/class/block/*/uevent; do
+		if grep -qix "PARTNAME=$1" "$u" 2>/dev/null; then
+			d=${u%/uevent}; echo "/dev/${d##*/}"; return 0
+		fi
+	done
+	return 1
+}
+DATA=
+for i in $(seq 1 30); do
+	DATA=$(find_part userdata) && break
+	sleep 0.5
+done
+log "userdata: ${DATA:-not found}"
+
+# ---- installer -----------------------------------------------------------
+usb_net() {
+	# The MAX77705 data switch has to be routed to the SoC first
+	for i in $(seq 1 10); do [ -e /dev/i2c-0 ] && break; sleep 0.5; done
+	/bin/usbroute >> $LOG 2>&1
+	G=/sys/kernel/config/usb_gadget/s7
+	mkdir -p $G/strings/0x409 $G/configs/c.1/strings/0x409
+	echo 0x1d6b > $G/idVendor          # Linux Foundation
+	echo 0x0104 > $G/idProduct         # Multifunction Composite Gadget
+	echo S7-buntu > $G/strings/0x409/manufacturer
+	echo "S7-buntu installer" > $G/strings/0x409/product
+	cat /proc/device-tree/serial-number 2>/dev/null > $G/strings/0x409/serialnumber || \
+		echo s7buntu > $G/strings/0x409/serialnumber
+	echo installer > $G/configs/c.1/strings/0x409/configuration
+	for f in ncm ecm rndis; do
+		mkdir $G/functions/$f.usb0 2>/dev/null && { ln -s $G/functions/$f.usb0 $G/configs/c.1/; break; }
+	done
+	mkdir $G/functions/acm.usb0 2>/dev/null && ln -s $G/functions/acm.usb0 $G/configs/c.1/
+	for i in $(seq 1 20); do
+		udc=$(ls /sys/class/udc 2>/dev/null | head -n1)
+		[ -n "$udc" ] && break; sleep 0.5
+	done
+	[ -n "$udc" ] && echo "$udc" > $G/UDC
+	for i in $(seq 1 10); do ip link show usb0 >/dev/null 2>&1 && break; sleep 0.5; done
+	ip addr add 172.16.42.1/24 dev usb0
+	ip link set usb0 up
+	cat > /run/s7buntu/udhcpd.conf <<-EOF
+	start 172.16.42.2
+	end 172.16.42.2
+	interface usb0
+	max_leases 1
+	option subnet 255.255.255.0
+	lease_file /run/s7buntu/udhcpd.leases
+	EOF
+	touch /run/s7buntu/udhcpd.leases
+	udhcpd /run/s7buntu/udhcpd.conf
+	# Debug shell, only while the installer runs and only over the USB link
+	telnetd -b 172.16.42.1 -l /bin/sh
+	log "USB network up on ${udc:-no UDC}, 172.16.42.1"
+}
+
+installer() {
+	log "Installer mode: connect the tablet to the PC running S7-buntu"
+	usb_net
+	# s7tool reboots the tablet when the app is done
+	exec /bin/s7tool serve 7070
+}
+
+FS=none
+[ -n "$DATA" ] && FS=$(/bin/s7tool fsprobe "$DATA")
+log "root filesystem on userdata: $FS"
+if [ -z "$DATA" ] || [ "$FS" = none ] || [ -n "$(arg s7.install)" ]; then
+	installer
+fi
+if [ -n "$(arg s7.shell)" ]; then
+	usb_net
+	log "Debug shell requested (telnet 172.16.42.1)"
+	exec /bin/sh
+fi
+
+# ---- mount the system ----------------------------------------------------
+SUBVOL=
+if [ "$FS" = btrfs ]; then
+	# Fedora keeps / in the "root" subvolume; look before choosing
+	mount -t btrfs -o ro,subvolid=5 "$DATA" /mnt/r || installer
+	[ -d /mnt/r/root/usr ] && SUBVOL=root
+	[ -d /mnt/r/@/usr ] && SUBVOL=@
+	umount /mnt/r
+	mount -t btrfs -o rw,noatime,compress=zstd:1${SUBVOL:+,subvol=$SUBVOL} "$DATA" /mnt/r || installer
+else
+	mount -t ext4 -o rw,noatime "$DATA" /mnt/r || installer
+fi
+log "mounted $DATA ($FS${SUBVOL:+ subvol=$SUBVOL})"
+S=/mnt/r/var/lib/s7buntu
+mkdir -p $S
+
+# First boot: the image was smaller than the partition
+if [ ! -e $S/grown ]; then
+	/bin/s7tool growfs /mnt/r "$DATA" >> $LOG 2>&1 && touch $S/grown
+	log "filesystem grown to fill userdata"
+fi
+
+# Kernel modules for this kernel live in the initramfs; mirror them into /usr/lib
+KREL=$(uname -r)
+if [ -d /lib/modules/$KREL ] && [ "$(cat $S/modules 2>/dev/null)" != "$KREL $VERSION" ]; then
+	rm -rf /mnt/r/usr/lib/modules/$KREL
+	mkdir -p /mnt/r/usr/lib/modules
+	cp -a /lib/modules/$KREL /mnt/r/usr/lib/modules/
+	echo "$KREL $VERSION" > $S/modules
+	log "installed modules for $KREL"
+fi
+
+# Device overlay: tablet tuning, first-boot services. Re-applied when it changes.
+if [ "$(cat $S/overlay 2>/dev/null)" != "$VERSION $DISTRO" ]; then
+	cp -a /s7/overlay/common/. /mnt/r/
+	[ -n "$DISTRO" ] && [ -d /s7/overlay/$DISTRO ] && cp -a /s7/overlay/$DISTRO/. /mnt/r/
+	# Enable the units the overlay ships (systemctl is not available here)
+	for u in /s7/overlay/common/etc/systemd/system/*.service /s7/overlay/$DISTRO/etc/systemd/system/*.service; do
+		[ -f "$u" ] || continue
+		n=${u##*/}
+		mkdir -p /mnt/r/etc/systemd/system/multi-user.target.wants
+		ln -sf ../$n /mnt/r/etc/systemd/system/multi-user.target.wants/$n
+	done
+	echo "$VERSION $DISTRO" > $S/overlay
+	log "applied device overlay $VERSION ($DISTRO)"
+fi
+
+# fstab for this layout: the image's own fstab names partitions we did not copy
+UUID=$(blkid "$DATA" | sed -n 's/.* UUID="\([^"]*\)".*/\1/p')
+{
+	echo "# Written by the S7-buntu initramfs at every boot; edits are lost."
+	if [ "$FS" = btrfs ]; then
+		echo "UUID=$UUID / btrfs noatime,compress=zstd:1${SUBVOL:+,subvol=$SUBVOL} 0 0"
+		for sv in home var; do
+			[ -n "$SUBVOL" ] || continue
+			mount -t btrfs -o ro,subvolid=5 "$DATA" /tmp 2>/dev/null || continue
+			[ -d /tmp/$sv ] && [ "$sv" != "$SUBVOL" ] && \
+				echo "UUID=$UUID /$sv btrfs noatime,compress=zstd:1,subvol=$sv 0 0"
+			umount /tmp
+		done
+	else
+		echo "UUID=$UUID / ext4 noatime,errors=remount-ro 0 1"
+	fi
+} > /mnt/r/etc/fstab
+
+# Logs from this boot stay readable from the installed system
+cp $LOG $S/init.log 2>/dev/null
+
+for d in /mnt/r/sbin/init /mnt/r/usr/lib/systemd/systemd; do
+	[ -x "$d" ] || continue
+	log "starting $(cat /mnt/r/etc/os-release 2>/dev/null | sed -n 's/^PRETTY_NAME="\(.*\)"/\1/p')"
+	umount /sys/fs/pstore /sys/kernel/config /dev/pts 2>/dev/null
+	for m in dev proc sys run; do
+		mkdir -p /mnt/r/$m && mount --move /$m /mnt/r/$m
+	done
+	exec switch_root /mnt/r "${d#/mnt/r}"
+done
+log "no init found on userdata"
+installer

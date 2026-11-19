@@ -1,0 +1,16 @@
+id = "ubuntu-26.04"
+name = "Ubuntu 26.04 LTS"
+desktop = "GNOME 50"
+family = "ubuntu"
+summary = "Ubuntu's long-term release with the Ubuntu Dock, set up as a tablet dock."
+support_until = "2031-04"
+# Official preinstalled Raspberry Pi desktop image: a complete GNOME system for
+# arm64. S7-buntu takes its root partition only; Pi boot files are left behind.
+index_url = "https://cdimage.ubuntu.com/releases/26.04/release/"
+image_regex = 'ubuntu-26\.04(\.\d+)?-preinstalled-desktop-arm64\+raspi\.img\.xz'
+checksum_file = "SHA256SUMS"
+root_fs = "ext4"
+root_label = "writable"
+systemd = 259
+min_kernel = "5.4"
+first_boot = "Ubuntu's setup assistant creates your user on first start."

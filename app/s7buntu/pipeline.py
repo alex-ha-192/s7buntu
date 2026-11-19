@@ -1,0 +1,180 @@
+"""The whole install, as steps the GUI and CLI can drive and report on."""
+from __future__ import annotations
+
+import hashlib
+import json
+import tarfile
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from . import bootimg, diskimage, fetch, flasher
+from .catalog import Device, Distro, Kernel
+from .installer_client import Installer
+
+
+class PipelineError(Exception):
+    pass
+
+
+@dataclass
+class Plan:
+    device: Device
+    kernel: Kernel
+    distro: Distro
+    kernel_package: Path | None = None   # local device package (.tar.xz)
+    github_repo: str = ""                # where kernel packages are published
+    workdir: Path = field(default_factory=lambda: fetch.cache_dir() / "work")
+    extra_cmdline: str = ""
+
+
+class Reporter:
+    """Callbacks used by every step; the GUI wires these to widgets."""
+
+    def stage(self, key: str, text: str) -> None: ...
+    def progress(self, done: int, total: int) -> None: ...
+    def log(self, text: str) -> None: ...
+    def cancelled(self) -> bool:
+        return False
+
+
+@dataclass
+class KernelPackage:
+    path: Path
+    manifest: dict
+
+    def read(self, member: str) -> bytes:
+        with tarfile.open(self.path) as t:
+            f = t.extractfile(member)
+            if f is None:
+                raise PipelineError(f"{member} missing from the kernel package")
+            data = f.read()
+        want = self.manifest.get("files", {}).get(member)
+        if want and hashlib.sha256(data).hexdigest() != want:
+            raise PipelineError(f"{member} in the kernel package is corrupt")
+        return data
+
+
+def open_kernel_package(path: Path) -> KernelPackage:
+    try:
+        with tarfile.open(path) as t:
+            f = t.extractfile("manifest.json")
+            manifest = json.load(f) if f else None
+    except (tarfile.TarError, OSError, json.JSONDecodeError) as e:
+        raise PipelineError(f"{path.name} is not an S7-buntu kernel package ({e})")
+    if not manifest or manifest.get("format") != 1:
+        raise PipelineError(f"{path.name} is not an S7-buntu kernel package")
+    return KernelPackage(path, manifest)
+
+
+def get_kernel_package(plan: Plan, r: Reporter) -> KernelPackage:
+    if plan.kernel_package:
+        return open_kernel_package(plan.kernel_package)
+    if not plan.github_repo:
+        raise PipelineError("No kernel package: choose one in Settings (file or GitHub repository).")
+    remote = fetch.github_release_asset(plan.github_repo, plan.kernel.release_tag, plan.kernel.asset)
+    r.stage("kernel", "Downloading the tablet kernel")
+    path = fetch.download(remote, progress=r.progress, cancelled=r.cancelled)
+    return open_kernel_package(path)
+
+
+def build_boot_images(plan: Plan, pkg: KernelPackage, r: Reporter) -> dict[str, Path]:
+    """BOOT, DTBO and VBMETA images for this device and distro."""
+    r.stage("boot", "Building the boot image")
+    dtb_member = pkg.manifest["devices"].get(plan.device.id)
+    if not dtb_member:
+        raise PipelineError(f"The kernel package has no device tree for {plan.device.name}")
+    kernel = pkg.read(pkg.manifest["image"])
+    dtb = pkg.read(dtb_member)
+    b = plan.kernel.boot
+    cmdline = " ".join(x for x in (b.get("cmdline", ""), f"s7.distro={plan.distro.family}",
+                                   plan.extra_cmdline) if x)
+    img = bootimg.BootImage(
+        kernel=kernel + dtb,           # the Samsung bootloader takes an appended DTB
+        ramdisk=b"\0",                 # the initramfs is built into the kernel
+        cmdline=cmdline,
+        header_version=b.get("header_version", 1),
+        pagesize=b.get("pagesize", 2048),
+        base=b.get("base", 0x10000000),
+        kernel_offset=b.get("kernel_offset", 0x8000),
+        ramdisk_offset=b.get("ramdisk_offset", 0x01000000),
+        tags_offset=b.get("tags_offset", 0x100),
+    ).pack()
+    out = plan.workdir / plan.device.id
+    out.mkdir(parents=True, exist_ok=True)
+    sizes = plan.device.partition_sizes
+    files = {
+        "boot": (out / "boot.img", bootimg.pad_to_partition(img, sizes["boot"])),
+        # Stock DTBO overlays would be applied on top of our DTB and fail: blank it
+        "dtbo": (out / "dtbo.img", b"\0" * sizes["dtbo"]),
+        "vbmeta": (out / "vbmeta.img", bootimg.vbmeta_disabled()),
+    }
+    result = {}
+    for key, (path, data) in files.items():
+        path.write_bytes(data)
+        result[plan.device.partitions[key]] = path
+    r.log(f"boot.img: {len(img)} bytes, cmdline: {cmdline}")
+    return result
+
+
+def prepare_root(plan: Plan, r: Reporter) -> diskimage.RootImage:
+    d = plan.distro
+    r.stage("download", f"Looking up the latest {d.name} image")
+    remote = fetch.resolve_distro_image(d)
+    r.log(f"{remote.name} sha256 {remote.sha256}")
+    r.stage("download", f"Downloading {d.name}")
+    image = fetch.download(remote, progress=r.progress, cancelled=r.cancelled)
+    out = plan.workdir / f"{d.id}-root.img"
+    meta = out.with_suffix(".json")
+    if out.exists() and meta.exists():
+        m = json.loads(meta.read_text())
+        if m.get("source") == remote.sha256:
+            return diskimage.RootImage(out, m["size"], m["sha256"], m["fs"], m["label"])
+    r.stage("extract", f"Unpacking the {d.name} system")
+    plan.workdir.mkdir(parents=True, exist_ok=True)
+    root = diskimage.extract_root(image, out, expect_fs=d.root_fs, progress=r.progress,
+                                  cancelled=r.cancelled)
+    meta.write_text(json.dumps({"source": remote.sha256, "size": root.size, "sha256": root.sha256,
+                                "fs": root.fs, "label": root.label}))
+    r.log(f"root filesystem: {root.fs} '{root.label}', {root.size} bytes")
+    return root
+
+
+def flash_boot(images: dict[str, Path], r: Reporter) -> None:
+    r.stage("flash", "Checking the tablet's partition table")
+    pit = flasher.read_pit(r.log)
+    # Use the PIT's own spelling: Heimdall matches partition names exactly
+    by_upper = {name.upper(): name for name in pit}
+    missing = [p for p in [*images, "USERDATA"] if p.upper() not in by_upper]
+    if missing:
+        raise PipelineError("This tablet has no " + ", ".join(missing) +
+                            " partition. Is it a Galaxy Tab S7 (SM-T870/T875)?")
+    r.stage("flash", "Writing the boot partitions")
+    order = ["VBMETA", "DTBO", "BOOT"]
+    ordered = {by_upper[k.upper()]: images[k] for k in order if k in images}
+    names = list(ordered)
+
+    def prog(part: str, pct: int):
+        idx = names.index(part) if part in names else 0
+        r.progress(idx * 100 + pct, len(names) * 100)
+
+    flasher.flash(ordered, prog, r.log, resume=True, reboot=True)
+
+
+def install_root(root: diskimage.RootImage, r: Reporter, inst: Installer | None = None) -> None:
+    inst = inst or Installer()
+    r.stage("connect", "Waiting for the tablet's installer over USB")
+    hello = inst.wait(timeout=600, cancelled=r.cancelled)
+    r.log(f"tablet: {hello.get('model')} kernel {hello.get('kernel')}, "
+          f"userdata {hello.get('userdata')} bytes")
+    if hello.get("userdata", 0) < root.size:
+        raise PipelineError("The system image does not fit in the tablet's userdata partition")
+    r.stage("install", "Copying the system to the tablet")
+    inst.write("userdata", root.path, progress=r.progress, cancelled=r.cancelled)
+    r.stage("verify", "Checking what was written")
+    got = inst.sha256("userdata", root.size)
+    if got != root.sha256:
+        raise PipelineError(f"Verification failed: the tablet read back {got[:16]}…, "
+                            f"expected {root.sha256[:16]}…. Nothing was booted; run the install again.")
+    r.log("verified: " + got)
+    r.stage("reboot", "Starting the new system")
+    inst.reboot()

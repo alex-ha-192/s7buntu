@@ -1,0 +1,3 @@
+# S7-buntu: the tablet kernel is built without SELinux.
+SELINUX=disabled
+SELINUXTYPE=targeted

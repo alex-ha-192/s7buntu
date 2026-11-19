@@ -1,0 +1,134 @@
+"""The install pipeline end to end, with a local HTTP mirror standing in for the
+distribution site and s7tool (on a file) standing in for the tablet."""
+import functools
+import hashlib
+import http.server
+import io
+import json
+import lzma
+import os
+import subprocess
+import tarfile
+import threading
+from pathlib import Path
+
+import pytest
+
+from s7buntu import bootimg, catalog, pipeline
+from s7buntu.installer_client import Installer
+
+from test_diskimage import _disk, _fs, need
+from test_installer_protocol import _build, _free_port
+
+MiB = 1 << 20
+
+
+def _kernel_package(tmp_path):
+    kernel, dtb = os.urandom(200000), b"\xd0\x0d\xfe\xed" + os.urandom(5000)
+    files = {"Image.gz": kernel, "dtbs/gts7lwifi.dtb": dtb}
+    manifest = {"format": 1, "kernel": "mainline", "kernel_release": "7.3.0-s7buntu",
+                "devices": {"gts7lwifi": "dtbs/gts7lwifi.dtb"}, "image": "Image.gz",
+                "files": {k: hashlib.sha256(v).hexdigest() for k, v in files.items()}}
+    p = tmp_path / "kpkg.tar.xz"
+    with tarfile.open(p, "w:xz") as t:
+        for name, data in [("manifest.json", json.dumps(manifest).encode()), *files.items()]:
+            ti = tarfile.TarInfo(name)
+            ti.size = len(data)
+            t.addfile(ti, io.BytesIO(data))
+    return p, kernel, dtb
+
+
+class R(pipeline.Reporter):
+    def __init__(self):
+        self.stages, self.logs = [], []
+
+    def stage(self, k, t):
+        self.stages.append(k)
+
+    def log(self, t):
+        self.logs.append(t)
+
+
+@pytest.fixture
+def mirror(tmp_path):
+    root = tmp_path / "www"
+    root.mkdir()
+    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(root))
+    handler.log_message = lambda *a: None
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield root, f"http://127.0.0.1:{srv.server_address[1]}/"
+    srv.shutdown()
+
+
+def test_boot_images(tmp_path):
+    cat = catalog.load()
+    pkg_path, kernel, dtb = _kernel_package(tmp_path)
+    plan = pipeline.Plan(cat.devices["gts7lwifi"], cat.kernels["mainline"],
+                         cat.distros["fedora-45-workstation"], kernel_package=pkg_path,
+                         workdir=tmp_path / "work")
+    imgs = pipeline.build_boot_images(plan, pipeline.open_kernel_package(pkg_path), R())
+    assert set(imgs) == {"BOOT", "DTBO", "VBMETA"}
+    boot = imgs["BOOT"].read_bytes()
+    assert len(boot) == cat.devices["gts7lwifi"].partition_sizes["boot"]
+    b = bootimg.BootImage.unpack(boot)
+    assert b.kernel == kernel + dtb and b.header_version == 1 and b.pagesize == 2048
+    assert "s7.distro=fedora" in b.cmdline and "fbcon=rotate:1" in b.cmdline
+    assert imgs["DTBO"].read_bytes().count(0) == imgs["DTBO"].stat().st_size
+
+
+def test_corrupt_kernel_package_is_refused(tmp_path):
+    p, _, _ = _kernel_package(tmp_path)
+    data = bytearray(lzma.decompress(p.read_bytes()))
+    i = data.find(b"\xd0\x0d\xfe\xed")
+    data[i + 100] ^= 0xFF
+    p.write_bytes(lzma.compress(bytes(data), format=lzma.FORMAT_XZ))
+    pkg = pipeline.open_kernel_package(p)
+    with pytest.raises(pipeline.PipelineError, match="corrupt"):
+        pkg.read("dtbs/gts7lwifi.dtb")
+
+
+@need
+def test_download_extract_install(tmp_path, mirror, monkeypatch):
+    www, url = mirror
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    # A small "Ubuntu" image published with a SHA256SUMS file, as on cdimage
+    boot = _fs(tmp_path, "vfat", "", 32 * MiB)
+    root = _fs(tmp_path, "ext4", "writable", 40 * MiB)
+    disk = _disk(tmp_path, "dos", [("c", boot), ("83", root)])
+    name = "ubuntu-26.04.1-preinstalled-desktop-arm64+raspi.img.xz"
+    with lzma.open(www / name, "wb", preset=0) as o:
+        o.write(disk.read_bytes())
+    sha = hashlib.sha256((www / name).read_bytes()).hexdigest()
+    (www / "SHA256SUMS").write_text(f"{sha} *{name}\n")
+    (www / "index.html").write_text(f'<a href="{name}">{name}</a> <a href="SHA256SUMS">sums</a>')
+
+    cat = catalog.load()
+    distro = cat.distros["ubuntu-26.04"]
+    distro.index_url = url
+    plan = pipeline.Plan(cat.devices["gts7lwifi"], cat.kernels["mainline"], distro,
+                         workdir=tmp_path / "work")
+    rep = R()
+    rimg = pipeline.prepare_root(plan, rep)
+    assert rimg.fs == "ext4" and rimg.label == "writable"
+    assert rimg.path.read_bytes() == root.read_bytes()
+
+    # Tablet stand-in
+    cmd = _build(tmp_path, "host")
+    parts = tmp_path / "parts"
+    parts.mkdir()
+    (parts / "userdata").write_bytes(os.urandom(64 * MiB))
+    port = _free_port()
+    proc = subprocess.Popen(cmd + ["serve", str(port)], env=dict(os.environ, S7TOOL_TARGET_DIR=str(parts)),
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        pipeline.install_root(rimg, rep, Installer("127.0.0.1", port))
+        proc.wait(timeout=10)  # REBOOT in test mode makes s7tool exit
+    finally:
+        proc.kill()
+    assert (parts / "userdata").read_bytes()[:40 * MiB] == root.read_bytes()
+    assert rep.stages[-4:] == ["connect", "install", "verify", "reboot"]
+    # The written filesystem is a valid ext4 that fsck accepts
+    img = tmp_path / "check.img"
+    img.write_bytes((parts / "userdata").read_bytes()[:40 * MiB])
+    subprocess.run(["e2fsck", "-fn", str(img)], check=True, capture_output=True)

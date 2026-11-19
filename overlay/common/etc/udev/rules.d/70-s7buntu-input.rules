@@ -1,0 +1,6 @@
+# S7-buntu: tell libinput/GNOME what the built-in input devices are.
+# In-cell touchscreen (NT36523) and the Wacom digitizer are part of the panel.
+SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="nt36523-ts*", ENV{ID_INPUT_TOUCHSCREEN}="1", ENV{LIBINPUT_DEVICE_GROUP}="s7-panel", ENV{ID_INTEGRATION}="internal"
+SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="*w90xx*", ENV{ID_INPUT_TABLET}="1", ENV{LIBINPUT_DEVICE_GROUP}="s7-panel", ENV{ID_INTEGRATION}="internal"
+# Book Cover Keyboard (pogo): built in, so GNOME hides the on-screen keyboard while attached
+SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="*pogo*", ENV{ID_INTEGRATION}="internal"

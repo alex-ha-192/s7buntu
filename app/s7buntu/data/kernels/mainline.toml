@@ -1,0 +1,25 @@
+id = "mainline"
+name = "Mainline Linux 7.3 (S7-buntu)"
+version = "7.3"
+# Device package built by .github/workflows/kernel.yml and attached to the
+# "kernel-latest" release of the GitHub repository set in the app's settings
+# (or chosen as a local file).
+release_tag = "kernel-latest"
+asset = "s7buntu-kernel-mainline.tar.xz"
+devices = ["gts7lwifi", "gts7l"]
+status = "experimental"
+notes = """
+Booting from the stock bootloader is proven on the Tab S7+ (same SoC and bootloader).
+The Tab S7 11" device tree is new and has not been booted yet. The display uses the
+bootloader's framebuffer (no brightness control, software rendering) until the
+NT36523 panel gets a driver. Touch, Wi-Fi, Bluetooth, battery, keyboard cover and
+S Pen are described from the stock device tree.
+"""
+[boot]
+header_version = 1
+pagesize = 2048
+base = 0x10000000
+kernel_offset = 0x00008000
+ramdisk_offset = 0x01000000
+tags_offset = 0x00000100
+cmdline = "console=tty0 fbcon=rotate:1 clk_ignore_unused pd_ignore_unused quiet splash"

@@ -1,0 +1,14 @@
+id = "fedora-45-workstation"
+name = "Fedora Workstation 45"
+desktop = "GNOME 51"
+family = "fedora"
+summary = "Upstream GNOME as its designers intend it, with Flathub-ready GNOME Software."
+support_until = "2027-11"
+index_url = "https://download.fedoraproject.org/pub/fedora/linux/releases/45/Workstation/aarch64/images/"
+image_regex = 'Fedora-Workstation-Disk-45-[\d.]+\.aarch64\.raw\.xz'
+checksum_regex = 'Fedora-Workstation-(images-)?45-[\d.]+-aarch64-CHECKSUM'
+root_fs = "btrfs"
+root_label = "fedora"
+systemd = 260
+min_kernel = "5.10"
+first_boot = "GNOME Initial Setup creates your user on first start."

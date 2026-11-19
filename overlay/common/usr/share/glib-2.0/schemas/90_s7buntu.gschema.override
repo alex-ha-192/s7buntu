@@ -1,0 +1,49 @@
+# S7-buntu defaults for the Galaxy Tab S7 (11", 2560x1600 at 274 ppi, touch + S Pen)
+# Users can change all of these in Settings; these are only the starting point.
+
+[org.gnome.mutter]
+# Offer 125/150/175% next to 100/200% (GNOME picks 200% on this panel)
+experimental-features=['scale-monitor-framebuffer', 'xwayland-native-scaling']
+# Tablet: windows open maximised, the edge-tiling gestures stay available
+auto-maximize=true
+edge-tiling=true
+
+[org.gnome.desktop.interface]
+show-battery-percentage=true
+clock-show-weekday=true
+# High-dpi panel: no subpixel tricks needed, slight hinting reads best
+font-antialiasing='grayscale'
+font-hinting='slight'
+enable-hot-corners=false
+
+[org.gnome.desktop.peripherals.touchpad]
+# Book Cover Keyboard trackpad
+tap-to-click=true
+natural-scroll=true
+two-finger-scrolling-enabled=true
+
+[org.gnome.desktop.peripherals.mouse]
+natural-scroll=false
+
+[org.gnome.desktop.wm.preferences]
+button-layout='appmenu:minimize,close'
+
+[org.gnome.settings-daemon.plugins.power]
+# Battery device: dim, then sleep; plugged in it stays awake
+sleep-inactive-battery-timeout=900
+sleep-inactive-battery-type='suspend'
+sleep-inactive-ac-type='nothing'
+power-button-action='suspend'
+idle-dim=true
+
+[org.gnome.desktop.session]
+idle-delay=uint32 180
+
+[org.gnome.desktop.screensaver]
+lock-delay=uint32 0
+
+[org.gnome.desktop.privacy]
+remember-recent-files=true
+
+[org.gnome.SessionManager]
+logout-prompt=false

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=S7-buntu
+GenericName=Linux installer for Galaxy Tab S7
+Comment=Install Ubuntu or Fedora on the Samsung Galaxy Tab S7
+Exec=s7buntu
+Icon=s7buntu
+Terminal=false
+Categories=System;Utility;
+Keywords=samsung;tablet;flash;install;linux;ubuntu;fedora;
