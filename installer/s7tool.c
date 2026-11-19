@@ -14,6 +14,10 @@
  *             'D' data follows, 'Z' zero the range, 'E' end of image
  *                                         <- {"ok":true,"written":N}
  *   host -> "HASH <target> <size>\n"      <- {"ok":true,"sha256":"..."}
+ *   host -> "FILE <name> <size>\n" + size bytes
+ *                                         <- {"ok":true}   (kept in RAM for FINALIZE)
+ *   host -> "FINALIZE\n"                   <- {"ok":true}   after /init --finalize ran:
+ *                                         installs the kernel modules into the new system
  *   host -> "LOG\n"                        <- text, connection closes
  *   host -> "REBOOT\n"                     <- {"ok":true}, then reboot
  *
@@ -39,6 +43,7 @@
 #include <sys/stat.h>
 #include <sys/statfs.h>
 #include <sys/types.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #define PROTO_VERSION 1
@@ -244,13 +249,14 @@ static int read_line(int fd, char *buf, size_t max)
 	return 0;
 }
 
+/* Names: letters, digits, "_", "-" and (not leading) "." -- never a path */
 static int valid_name(const char *s)
 {
-	if (!*s || strlen(s) > 64)
+	if (!*s || *s == '.' || strlen(s) > 64)
 		return 0;
 	for (; *s; s++)
 		if (!((*s >= 'a' && *s <= 'z') || (*s >= 'A' && *s <= 'Z') ||
-		      (*s >= '0' && *s <= '9') || *s == '_' || *s == '-'))
+		      (*s >= '0' && *s <= '9') || *s == '_' || *s == '-' || *s == '.'))
 			return 0;
 	return 1;
 }
@@ -503,6 +509,87 @@ out:
 	close(fd);
 }
 
+#define MAX_FILE (1u << 30)
+
+static const char *files_dir(char *buf, size_t max)
+{
+	const char *testdir = getenv("S7TOOL_TARGET_DIR");
+
+	snprintf(buf, max, "%s/files", testdir ? testdir : "/run/s7buntu");
+	mkdir(buf, 0700);
+	return buf;
+}
+
+static void cmd_file(int c, const char *name, uint64_t size)
+{
+	char dir[512], path[640], tmp[660];
+	uint8_t *buf;
+	uint64_t left = size;
+	int fd;
+
+	if (!valid_name(name) || size > MAX_FILE) {
+		errno = EINVAL;
+		reply_err(c, "file");
+		return;
+	}
+	files_dir(dir, sizeof(dir));
+	snprintf(path, sizeof(path), "%s/%s", dir, name);
+	snprintf(tmp, sizeof(tmp), "%s.part", path);
+	fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+	buf = malloc(BUF_SIZE);
+	if (fd < 0 || !buf) {
+		reply_err(c, "create");
+		free(buf);
+		if (fd >= 0)
+			close(fd);
+		return;
+	}
+	while (left) {
+		size_t n = left > BUF_SIZE ? BUF_SIZE : left;
+		if (read_full(c, buf, n) < 0 || write_full(fd, buf, n) < 0) {
+			reply_err(c, "receive");
+			goto out;
+		}
+		left -= n;
+	}
+	if (fsync(fd) < 0 || rename(tmp, path) < 0) {
+		reply_err(c, "store");
+		goto out;
+	}
+	logmsg("s7tool: received %s (%" PRIu64 " bytes)\n", name, size);
+	reply(c, "{\"ok\":true}");
+out:
+	free(buf);
+	close(fd);
+}
+
+/* Runs "/init --finalize" (S7TOOL_FINALIZE overrides it in tests). */
+static void cmd_finalize(int c)
+{
+	const char *cmd = getenv("S7TOOL_FINALIZE");
+	int status;
+	pid_t pid = fork();
+
+	if (pid == 0) {
+		if (cmd)
+			execl("/bin/sh", "sh", "-c", cmd, (char *)NULL);
+		else
+			execl("/bin/sh", "sh", "/init", "--finalize", (char *)NULL);
+		_exit(127);
+	}
+	if (pid < 0 || waitpid(pid, &status, 0) < 0) {
+		reply_err(c, "finalize");
+		return;
+	}
+	if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+		reply(c, "{\"ok\":false,\"error\":\"finalize failed (status %d), see the installer log\"}",
+		      WIFEXITED(status) ? WEXITSTATUS(status) : -1);
+		return;
+	}
+	logmsg("s7tool: finalize done\n");
+	reply(c, "{\"ok\":true}");
+}
+
 static void cmd_log(int c)
 {
 	const char *files[] = { "/run/s7buntu/init.log", "/run/s7buntu/s7tool.log", NULL };
@@ -553,6 +640,10 @@ static int serve(int port)
 				cmd_write(c, target, size);
 			} else if (!strcmp(cmd, "HASH")) {
 				cmd_hash(c, target, size);
+			} else if (!strcmp(cmd, "FILE")) {
+				cmd_file(c, target, size);
+			} else if (!strcmp(cmd, "FINALIZE")) {
+				cmd_finalize(c);
 			} else if (!strcmp(cmd, "LOG")) {
 				cmd_log(c);
 			} else if (!strcmp(cmd, "REBOOT")) {

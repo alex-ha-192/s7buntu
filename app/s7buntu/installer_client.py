@@ -119,6 +119,18 @@ class Installer:
             s.sendall(f"HASH {target} {size}\n".encode())
             return self._reply(s, timeout=1800)["sha256"]
 
+    def put_file(self, name: str, data: bytes) -> None:
+        """Hand the installer a file it keeps in RAM (e.g. kernel modules)."""
+        with self._conn() as s:
+            s.sendall(f"FILE {name} {len(data)}\n".encode() + data)
+            self._reply(s, timeout=300)
+
+    def finalize(self) -> None:
+        """Let the tablet finish the new system (installs the kernel modules)."""
+        with self._conn() as s:
+            s.sendall(b"FINALIZE\n")
+            self._reply(s, timeout=600)
+
     def log(self) -> str:
         with self._conn() as s:
             s.sendall(b"LOG\n")

@@ -23,11 +23,22 @@ from test_installer_protocol import _build, _free_port
 MiB = 1 << 20
 
 
+def _modules_tar():
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:xz") as t:
+        data = b"\x7fELF fake module"
+        ti = tarfile.TarInfo("modules/7.3.0-s7buntu/kernel/drivers/fake.ko")
+        ti.size = len(data)
+        t.addfile(ti, io.BytesIO(data))
+    return buf.getvalue()
+
+
 def _kernel_package(tmp_path):
     kernel, dtb = os.urandom(200000), b"\xd0\x0d\xfe\xed" + os.urandom(5000)
-    files = {"Image.gz": kernel, "dtbs/gts7lwifi.dtb": dtb}
+    files = {"Image.gz": kernel, "dtbs/gts7lwifi.dtb": dtb, "modules.tar.xz": _modules_tar()}
     manifest = {"format": 1, "kernel": "mainline", "kernel_release": "7.3.0-s7buntu",
                 "devices": {"gts7lwifi": "dtbs/gts7lwifi.dtb"}, "image": "Image.gz",
+                "modules": "modules.tar.xz",
                 "files": {k: hashlib.sha256(v).hexdigest() for k, v in files.items()}}
     p = tmp_path / "kpkg.tar.xz"
     with tarfile.open(p, "w:xz") as t:
@@ -119,15 +130,21 @@ def test_download_extract_install(tmp_path, mirror, monkeypatch):
     parts.mkdir()
     (parts / "userdata").write_bytes(os.urandom(64 * MiB))
     port = _free_port()
-    proc = subprocess.Popen(cmd + ["serve", str(port)], env=dict(os.environ, S7TOOL_TARGET_DIR=str(parts)),
+    # FINALIZE stand-in: what /init --finalize does with the modules archive
+    fin = f"mkdir -p {parts}/sysroot/usr/lib && tar -xJf {parts}/files/modules.tar.xz -C {parts}/sysroot/usr/lib"
+    env = dict(os.environ, S7TOOL_TARGET_DIR=str(parts), S7TOOL_FINALIZE=fin)
+    proc = subprocess.Popen(cmd + ["serve", str(port)], env=env,
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    pkg_path, _, _ = _kernel_package(tmp_path)
     try:
-        pipeline.install_root(rimg, rep, Installer("127.0.0.1", port))
+        pipeline.install_root(rimg, pipeline.open_kernel_package(pkg_path), rep, Installer("127.0.0.1", port))
         proc.wait(timeout=10)  # REBOOT in test mode makes s7tool exit
     finally:
         proc.kill()
     assert (parts / "userdata").read_bytes()[:40 * MiB] == root.read_bytes()
-    assert rep.stages[-4:] == ["connect", "install", "verify", "reboot"]
+    assert (parts / "sysroot/usr/lib/modules/7.3.0-s7buntu/kernel/drivers/fake.ko").exists()
+    seen = [s for i, s in enumerate(rep.stages) if s not in rep.stages[:i]]
+    assert seen[-4:] == ["connect", "install", "verify", "reboot"]
     # The written filesystem is a valid ext4 that fsck accepts
     img = tmp_path / "check.img"
     img.write_bytes((parts / "userdata").read_bytes()[:40 * MiB])

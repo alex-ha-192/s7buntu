@@ -160,7 +160,8 @@ def flash_boot(images: dict[str, Path], r: Reporter) -> None:
     flasher.flash(ordered, prog, r.log, resume=True, reboot=True)
 
 
-def install_root(root: diskimage.RootImage, r: Reporter, inst: Installer | None = None) -> None:
+def install_root(root: diskimage.RootImage, pkg: KernelPackage, r: Reporter,
+                 inst: Installer | None = None) -> None:
     inst = inst or Installer()
     r.stage("connect", "Waiting for the tablet's installer over USB")
     hello = inst.wait(timeout=600, cancelled=r.cancelled)
@@ -176,5 +177,11 @@ def install_root(root: diskimage.RootImage, r: Reporter, inst: Installer | None 
         raise PipelineError(f"Verification failed: the tablet read back {got[:16]}…, "
                             f"expected {root.sha256[:16]}…. Nothing was booted; run the install again.")
     r.log("verified: " + got)
+    member = pkg.manifest.get("modules")
+    if member:
+        r.stage("verify", "Adding the tablet's kernel modules")
+        inst.put_file("modules.tar.xz", pkg.read(member))
+        inst.finalize()
+        r.log(f"kernel modules for {pkg.manifest.get('kernel_release')} installed")
     r.stage("reboot", "Starting the new system")
     inst.reboot()

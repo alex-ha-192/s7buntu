@@ -135,7 +135,7 @@ def main(argv=None):
             if not a.yes and input("Tablet found. Erase it and install? [y/N] ").lower() != "y":
                 return 1
             pipeline.flash_boot(images, rep)
-            pipeline.install_root(root, rep)
+            pipeline.install_root(root, pkg, rep)
             print(f"\nDone: {plan.distro.name} is starting on the tablet.")
     except (pipeline.PipelineError, flasher.FlashError) as e:
         print(f"\nerror: {e}", file=sys.stderr)

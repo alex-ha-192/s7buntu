@@ -4,9 +4,12 @@
 #   devices/gts7-mainline/build.sh [workdir]
 #
 # Output: <workdir>/s7buntu-kernel-mainline.tar.xz containing
-#   manifest.json        kernel release, boot image parameters, DTB names
-#   Image.gz             kernel with the S7-buntu initramfs (and modules) built in
+#   manifest.json        kernel release, DTB names, file checksums
+#   Image.gz             kernel with the S7-buntu initramfs built in
 #   dtbs/*.dtb           one per supported tablet
+#   modules.tar.xz       modules/<release>/..., installed into the system by
+#                        the installer (kept out of the kernel image so the
+#                        bootloader loads a normal-sized kernel)
 #
 # Needs: git, make, gcc-aarch64-linux-gnu, bc, bison, flex, libssl-dev, cpio,
 # python3, xz. Runs as an ordinary user.
@@ -26,6 +29,8 @@ BUSYBOX_URL=https://github.com/mirror/busybox.git
 BUSYBOX_TAG=1_36_1
 
 export ARCH=arm64 CROSS_COMPILE=${CROSS_COMPILE:-aarch64-linux-gnu-}
+# No "+" suffix from the patched tree: the release must match the modules directory
+export LOCALVERSION=
 CC=${CROSS_COMPILE}gcc
 mkdir -p "$WORK"
 cd "$WORK"
@@ -67,7 +72,7 @@ rm -f modroot/lib/modules/"$KREL"/build modroot/lib/modules/"$KREL"/source
 
 step "Initramfs"
 I=$WORK/initramfs
-rm -rf "$I"; mkdir -p "$I"/bin "$I"/s7 "$I"/lib
+rm -rf "$I"; mkdir -p "$I"/bin "$I"/s7
 install -m755 "$TOP"/installer/init "$I"/init
 install -m755 busybox/busybox "$I"/bin/busybox
 $CC -static -O2 -Wall -o "$I"/bin/s7tool "$TOP"/installer/s7tool.c
@@ -76,7 +81,6 @@ ${CROSS_COMPILE}strip "$I"/bin/s7tool "$I"/bin/usbroute
 cp -a "$TOP"/overlay "$I"/s7/overlay
 VERSION=$(git -C "$TOP" describe --always --dirty 2>/dev/null || date +%Y%m%d%H%M)
 echo "$VERSION" > "$I"/s7/VERSION
-cp -a modroot/lib/modules "$I"/lib/
 # Built into the kernel: the Samsung bootloader gets an empty ramdisk
 cat > initramfs.list <<EOF
 dir /dev 0755 0 0
@@ -94,6 +98,7 @@ step "Package"
 P=$WORK/pkg
 rm -rf "$P"; mkdir -p "$P"/dtbs
 gzip -9nc out/arch/arm64/boot/Image > "$P"/Image.gz
+tar -C modroot/lib -cJf "$P"/modules.tar.xz modules
 for d in gts7lwifi gts7l; do
 	cp out/arch/arm64/boot/dts/qcom/sm8250-samsung-$d.dtb "$P"/dtbs/$d.dtb
 done
@@ -113,9 +118,12 @@ json.dump({
     "base_commit": base,
     "devices": {"gts7lwifi": "dtbs/gts7lwifi.dtb", "gts7l": "dtbs/gts7l.dtb"},
     "image": "Image.gz",
+    "modules": "modules.tar.xz",
     "files": files,
 }, open(os.path.join(p, "manifest.json"), "w"), indent=2)
 EOF
-tar -C "$P" -cJf "$WORK"/s7buntu-kernel-mainline.tar.xz manifest.json Image.gz dtbs
+# Members are already compressed: store them as they are
+tar -C "$P" -cf "$WORK"/s7buntu-kernel-mainline.tar manifest.json Image.gz dtbs modules.tar.xz
+xz -0 -T0 -f "$WORK"/s7buntu-kernel-mainline.tar
 ls -l "$WORK"/s7buntu-kernel-mainline.tar.xz
 echo "kernel release: $KREL"

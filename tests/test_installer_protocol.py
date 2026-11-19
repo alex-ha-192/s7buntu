@@ -39,14 +39,15 @@ def _build(tmp_path, arch):
 
 
 @pytest.fixture(params=["host", "aarch64"])
-def device(request, tmp_path):
+def device(request, tmp_path, monkeypatch):
     cmd = _build(tmp_path, request.param)
     parts = tmp_path / "parts"
     parts.mkdir()
     userdata = parts / "userdata"
     userdata.write_bytes(os.urandom(48 * MiB))   # old Android data
     port = _free_port()
-    env = dict(os.environ, S7TOOL_TARGET_DIR=str(parts))
+    env = dict(os.environ, S7TOOL_TARGET_DIR=str(parts),
+               S7TOOL_FINALIZE=f'test -s {parts}/files/modules.tar.xz && touch {parts}/finalized')
     proc = subprocess.Popen(cmd + ["serve", str(port)], env=env,
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     inst = Installer("127.0.0.1", port, timeout=20)
@@ -98,3 +99,17 @@ def test_rejects_bad_target(device, tmp_path):
     img.write_bytes(b"\0" * 4096)
     with pytest.raises(Exception):
         inst.write("../etc", img)
+
+
+def test_file_and_finalize(device, tmp_path):
+    inst, userdata = device
+    parts = userdata.parent
+    with pytest.raises(Exception, match="finalize failed"):
+        inst.finalize()                      # nothing received yet
+    payload = os.urandom(5 * MiB + 17)
+    inst.put_file("modules.tar.xz", payload)
+    assert (parts / "files" / "modules.tar.xz").read_bytes() == payload
+    inst.finalize()
+    assert (parts / "finalized").exists()
+    with pytest.raises(Exception):
+        inst.put_file("../escape", b"x")

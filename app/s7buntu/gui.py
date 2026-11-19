@@ -367,7 +367,7 @@ class Worker(pipeline.Reporter):
                 if self.cancelled():
                     raise InterruptedError("cancelled")
             pipeline.flash_boot(images, self)
-            pipeline.install_root(root, self)
+            pipeline.install_root(root, pkg, self)
             self.b.finished.emit(True, "")
         except InterruptedError:
             self.b.finished.emit(False, "Cancelled.")
