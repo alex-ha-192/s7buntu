@@ -14,7 +14,7 @@ Build only the boot images, with a debug shell instead of an install:
 
 ```sh
 ./S7-buntu.AppImage boot-images --kernel-package s7buntu-kernel-mainline.tar.xz \
-    --distro fedora-45-workstation --cmdline "s7.shell" -o test/
+    --distro fedora-45-workstation --cmdline "s7.shell loglevel=7" -o test/
 heimdall flash --VBMETA test/vbmeta.img --DTBO test/dtbo.img --BOOT test/boot.img
 ```
 

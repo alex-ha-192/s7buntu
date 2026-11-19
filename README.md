@@ -25,8 +25,9 @@ build boot.img: kernel + Tab S7 DTB
                                                      → USB network 172.16.42.1, s7tool
 stream root filesystem ─────── TCP over USB ───────▶  written to userdata
 ask for SHA-256 of what was written ◀──────────────   read back and hashed
+send kernel modules ───────────────────────────────▶  unpacked into the new system
                                                      reboot → initramfs mounts userdata,
-                                                     grows it, adds modules + overlay
+                                                     grows it, applies the overlay
                                                      → systemd → GNOME first-run setup
 ```
 
@@ -54,13 +55,13 @@ The tablet's bootloader must be unlocked first (OEM unlocking, then Volume Up + 
 | `app/s7buntu/data/` | Devices, kernels and distributions (TOML). Adding a distribution means adding a file here |
 | `installer/` | Tablet side: `init` (initramfs), `s7tool.c` (receiver, growfs, fsprobe), `usbroute.c` |
 | `overlay/` | Files placed into the installed system: tablet GNOME defaults, firmware setup, distribution fixes |
-| `devices/gts7-mainline/` | Kernel patches for the Tab S7 11", config fragment, `build.sh` (makes the device package) |
+| `devices/gts7-mainline/` | Kernel patches for the Tab S7 11", config fragment, `build.sh` (makes the device package: `Image.gz` with the initramfs built in, DTBs, `modules.tar.xz`) |
 | `devices/samsung-sm8250-vendor/` | Research: config fragment for the LineageOS 4.19 kernel (only usable with systemd ≤ 257, see docs) |
 | `packaging/` | AppImage build |
 | `tests/` | `pytest`: boot images byte-identical to AOSP `mkbootimg`, image extraction from MBR/GPT ext4/btrfs disks, the installer protocol against the real `s7tool` (native and aarch64 under qemu), and the full pipeline |
 
 ```sh
-python3 -m pytest -q tests                 # 21 tests
+python3 -m pytest -q tests                 # 25 tests
 devices/gts7-mainline/build.sh build/kernel   # device package (cross-compiles, ~1 h on 2 cores)
 packaging/build-appimage.sh                # build/S7-buntu-<version>-x86_64.AppImage
 ```
