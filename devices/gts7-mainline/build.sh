@@ -44,7 +44,7 @@ if [ ! -d linux ]; then
 	git clone -q --depth 1 -b "$LINUX_TAG" "$LINUX_URL" linux
 	git -C linux config user.name s7buntu
 	git -C linux config user.email s7buntu@localhost
-	git -C linux am -q ../base/linux-patches/*.patch
+	git -C linux am -q "$PWD"/base/linux-patches/*.patch
 	git -C linux am -q "$HERE"/patches/*.patch
 fi
 if [ ! -x busybox/busybox ]; then
