@@ -24,8 +24,7 @@ JOBS=${JOBS:-$(nproc)}
 LINUX_URL=${LINUX_URL:-https://github.com/gregkh/linux.git}
 LINUX_TAG=v7.3
 # Tab S7+ mainline work this port builds on (MIT/GPL-2.0, see its README)
-BASE_URL=https://github.com/JeyKul/gts7xl-mainline.git
-BASE_COMMIT=96eb692fd477a341e5180fba4defb1003adac5e2
+BASE_COMMIT=96eb692fd477a341e5180fba4defb1003adac5e2  # bundled copy, see base/README.md
 BUSYBOX_URL=https://github.com/mirror/busybox.git
 BUSYBOX_TAG=1_36_1
 
@@ -39,10 +38,8 @@ cd "$WORK"
 step() { printf '\n==> %s\n' "$*"; }
 
 step "Sources"
-if [ ! -d base ]; then
-	git clone -q "$BASE_URL" base
-fi
-git -C base checkout -q "$BASE_COMMIT"
+rm -rf base
+cp -r "$HERE/base" base
 if [ ! -d linux ]; then
 	git clone -q --depth 1 -b "$LINUX_TAG" "$LINUX_URL" linux
 	git -C linux config user.name s7buntu
