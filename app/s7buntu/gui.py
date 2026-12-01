@@ -52,6 +52,9 @@ QCheckBox {{ spacing: 10px; padding: 6px 0; }}
 QCheckBox::indicator {{ width: 20px; height: 20px; }}
 """
 
+# Where the kernel.yml workflow publishes the "kernel-latest" device package
+DEFAULT_REPO = "alex-ha-192/s7buntu"
+
 STEPS = ["Welcome", "Your tablet", "System", "Prepare tablet", "Install", "Done"]
 
 
@@ -389,7 +392,7 @@ class SettingsDialog(QDialog):
         self.setWindowTitle("Settings")
         self.s = settings
         form = QFormLayout(self)
-        self.repo = QLineEdit(settings.value("github_repo", ""))
+        self.repo = QLineEdit(settings.value("github_repo", DEFAULT_REPO))
         self.repo.setPlaceholderText("owner/repository")
         form.addRow("Kernel releases (GitHub):", self.repo)
         row = QHBoxLayout()
@@ -550,14 +553,14 @@ class MainWindow(QMainWindow):
     # install
     def start(self):
         pkg = self.settings.value("kernel_package", "")
-        repo = self.settings.value("github_repo", "")
+        repo = self.settings.value("github_repo", DEFAULT_REPO)
         if not pkg and not repo:
             QMessageBox.information(self, "Kernel package needed",
                                     "Choose where the tablet kernel comes from (a GitHub repository with "
                                     "S7-buntu releases, or a downloaded kernel package).")
             self.open_settings()
             pkg = self.settings.value("kernel_package", "")
-            repo = self.settings.value("github_repo", "")
+            repo = self.settings.value("github_repo", DEFAULT_REPO)
             if not pkg and not repo:
                 return
         plan = pipeline.Plan(device=self.p_device.selected, kernel=self.p_distro.kernel,

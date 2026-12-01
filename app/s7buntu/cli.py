@@ -69,7 +69,8 @@ def main(argv=None):
         sp.add_argument("--device", default="gts7lwifi")
         sp.add_argument("--distro", default="fedora-45-workstation")
         sp.add_argument("--kernel-package", help="local s7buntu-kernel-*.tar.xz")
-        sp.add_argument("--github-repo", help="owner/repo publishing kernel packages")
+        sp.add_argument("--github-repo", default="alex-ha-192/s7buntu",
+                        help="owner/repo publishing kernel packages (default: %(default)s)")
         sp.add_argument("--cmdline", help="extra kernel command line options")
         sp.add_argument("--workdir")
         sp.add_argument("--native-display", action="store_true",

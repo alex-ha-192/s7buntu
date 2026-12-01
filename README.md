@@ -45,7 +45,7 @@ chmod +x S7-buntu-0.1.0-x86_64.AppImage
 ./S7-buntu-0.1.0-x86_64.AppImage boot-images -o out/   # boot/dtbo/vbmeta + an Odin AP tar for Windows users
 ```
 
-The tablet kernel is a separate download, a "device package", so the app doesn't need rebuilding when the port improves. In **Settings**, either point the app at a GitHub repository that publishes the `kernel-latest` release (this repository's `kernel.yml` workflow does that), or choose a local `s7buntu-kernel-mainline.tar.xz`.
+The tablet kernel is a separate download, a "device package", so the app doesn't need rebuilding when the port improves. By default the app fetches the `kernel-latest` release of this repository, which the `kernel.yml` workflow publishes. In **Settings** you can point it at another repository or choose a local `s7buntu-kernel-mainline.tar.xz`.
 
 The tablet's bootloader must be unlocked first (OEM unlocking, then Volume Up + Volume Down with the cable plugged in). This trips Knox permanently. The app walks through it.
 
