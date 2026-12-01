@@ -232,9 +232,12 @@ class PreparePage(Page):
             "Back up everything you want to keep. The tablet will be erased.",
             "Enable <b>Developer options</b>: Settings → About tablet → Software information → "
             "tap <i>Build number</i> 7 times.",
-            "In Settings → Developer options, turn on <b>OEM unlocking</b>.",
+            "In Settings → Developer options, turn on <b>OEM unlocking</b>. This only <i>allows</i> "
+            "unlocking; the bootloader is still locked after this step.",
             "Unlock the bootloader: power off, hold <b>Volume Up + Volume Down</b> and plug in the USB "
-            "cable, then <b>long-press Volume Up</b> and confirm. The tablet erases itself and restarts.",
+            "cable. At the warning screen <b>hold Volume Up for a few seconds</b> (a short press only "
+            "continues to Download Mode), then press Volume Up again to confirm. The tablet erases "
+            "itself and restarts.",
             "Finish Android's setup quickly (skip everything), check <b>OEM unlocking</b> is still on and "
             "greyed out, then power the tablet off.",
         ]
