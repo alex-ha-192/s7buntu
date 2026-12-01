@@ -360,13 +360,18 @@ class Worker(pipeline.Reporter):
             pkg = pipeline.get_kernel_package(self.plan, self)
             self.log(f"kernel {pkg.manifest.get('kernel_release')} ({pkg.manifest.get('s7buntu_version')})")
             images = pipeline.build_boot_images(self.plan, pkg, self)
-            root = pipeline.prepare_root(self.plan, self)
+            root = None if self.plan.test_boot else pipeline.prepare_root(self.plan, self)
             self.stage("flash", "Put the tablet in Download Mode")
             self.b.need_download_mode.emit()
             while not self.go_flash.wait(0.5):
                 if self.cancelled():
                     raise InterruptedError("cancelled")
             pipeline.flash_boot(images, self)
+            if self.plan.test_boot:
+                hello = pipeline.test_boot(self)
+                self.b.finished.emit(True, f"test boot passed: {hello.get('model')}, "
+                                           f"kernel {hello.get('kernel')}")
+                return
             pipeline.install_root(root, pkg, self)
             self.b.finished.emit(True, "")
         except InterruptedError:
@@ -395,6 +400,14 @@ class SettingsDialog(QDialog):
         row.addWidget(self.pkg, 1)
         row.addWidget(browse)
         form.addRow("Kernel package file:", row)
+        self.native = QCheckBox("Experimental: drive the screen with the NT36523 panel driver\n"
+                                "(GPU-accelerated, brightness control; untested)")
+        self.native.setChecked(settings.value("native_display", False, type=bool))
+        form.addRow("Display:", self.native)
+        self.test_boot = QCheckBox("Test boot only: flash the kernel and check it answers over USB,\n"
+                                   "without erasing or installing anything")
+        self.test_boot.setChecked(settings.value("test_boot", False, type=bool))
+        form.addRow("Bring-up:", self.test_boot)
         self.cmdline = QLineEdit(settings.value("extra_cmdline", ""))
         self.cmdline.setPlaceholderText("e.g. s7.shell for a debug shell")
         form.addRow("Extra kernel options:", self.cmdline)
@@ -403,7 +416,7 @@ class SettingsDialog(QDialog):
         bb.accepted.connect(self.save)
         bb.rejected.connect(self.reject)
         form.addRow(bb)
-        self.resize(620, 220)
+        self.resize(660, 320)
 
     def browse(self):
         f, _ = QFileDialog.getOpenFileName(self, "Kernel package", str(Path.home()),
@@ -415,6 +428,8 @@ class SettingsDialog(QDialog):
         self.s.setValue("github_repo", self.repo.text().strip())
         self.s.setValue("kernel_package", self.pkg.text().strip())
         self.s.setValue("extra_cmdline", self.cmdline.text().strip())
+        self.s.setValue("native_display", self.native.isChecked())
+        self.s.setValue("test_boot", self.test_boot.isChecked())
         self.accept()
 
 
@@ -548,7 +563,10 @@ class MainWindow(QMainWindow):
         plan = pipeline.Plan(device=self.p_device.selected, kernel=self.p_distro.kernel,
                              distro=self.p_distro.selected,
                              kernel_package=Path(pkg) if pkg else None, github_repo=repo,
-                             extra_cmdline=self.settings.value("extra_cmdline", ""))
+                             extra_cmdline=self.settings.value("extra_cmdline", ""),
+                             display="native-display" if self.settings.value(
+                                 "native_display", False, type=bool) else "framebuffer",
+                             test_boot=self.settings.value("test_boot", False, type=bool))
         ip = self.p_install
         ip.headline.setText(f"Installing {plan.distro.name} on your {plan.device.name}")
         ip.log.clear()
@@ -618,10 +636,17 @@ class MainWindow(QMainWindow):
         ip.flash_btn.show()
 
     def start_flash(self):
-        if QMessageBox.warning(
-                self, "Erase the tablet?",
-                "This replaces Android's boot partitions and then erases all data on the tablet.\n\n"
-                "Continue?", QMessageBox.Yes | QMessageBox.No) != QMessageBox.Yes:
+        if self.worker and self.worker.plan.test_boot:
+            title, text = ("Replace the boot partitions?",
+                           "This replaces Android's boot partitions with the S7-buntu test kernel. "
+                           "Your data is not touched, but Android won't start again until you "
+                           "flash Samsung's firmware or install S7-buntu.\n\nContinue?")
+        else:
+            title, text = ("Erase the tablet?",
+                           "This replaces Android's boot partitions and then erases all data on "
+                           "the tablet.\n\nContinue?")
+        if QMessageBox.warning(self, title, text,
+                               QMessageBox.Yes | QMessageBox.No) != QMessageBox.Yes:
             return
         self.usb_timer.stop()
         self.p_install.flash_btn.hide()
@@ -632,7 +657,13 @@ class MainWindow(QMainWindow):
         self.usb_timer.stop()
         self.worker = None
         self.p_install.flash_btn.hide()
-        if ok:
+        if ok and msg.startswith("test boot passed"):
+            self.p_install.complete()
+            self.p_done.msg.setText(f"<b>Test boot passed.</b> The tablet runs the S7-buntu kernel and "
+                                    f"answers over USB ({msg[18:]}). Nothing else was changed. Turn off "
+                                    "<i>Test boot only</i> in Settings to install.")
+            self.go(5)
+        elif ok:
             self.p_install.complete()
             self.p_done.msg.setText(f"<b>{self.p_distro.selected.name} is installed.</b> "
                                     "The tablet is starting it now. You can unplug the cable.")

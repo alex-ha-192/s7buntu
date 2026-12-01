@@ -45,6 +45,8 @@ def _plan(cat, a) -> pipeline.Plan:
     return pipeline.Plan(dev, kernel, distro,
                          kernel_package=Path(a.kernel_package) if a.kernel_package else None,
                          github_repo=a.github_repo or "", extra_cmdline=a.cmdline or "",
+                         display="native-display" if a.native_display else "framebuffer",
+                         test_boot=getattr(a, "test_boot", False),
                          **({"workdir": Path(a.workdir)} if a.workdir else {}))
 
 
@@ -70,6 +72,8 @@ def main(argv=None):
         sp.add_argument("--github-repo", help="owner/repo publishing kernel packages")
         sp.add_argument("--cmdline", help="extra kernel command line options")
         sp.add_argument("--workdir")
+        sp.add_argument("--native-display", action="store_true",
+                        help="experimental: drive the panel with the kernel's NT36523 driver")
 
     b = sub.add_parser("boot-images", help="build boot, dtbo and vbmeta images (and an Odin AP tar)")
     common(b)
@@ -79,6 +83,9 @@ def main(argv=None):
     i = sub.add_parser("install", help="the whole installation")
     common(i)
     i.add_argument("--yes", action="store_true", help="do not ask before flashing")
+    i.add_argument("--test-boot", action="store_true",
+                   help="flash the boot partitions and check the kernel answers over USB; "
+                        "do not touch userdata")
     l = sub.add_parser("installer-log", help="print the on-tablet installer log")
     l.add_argument("--host", default="172.16.42.1")
     a = p.parse_args(argv)
@@ -126,15 +133,22 @@ def main(argv=None):
         elif a.cmd == "install":
             pkg = pipeline.get_kernel_package(plan, rep)
             images = pipeline.build_boot_images(plan, pkg, rep)
-            root = pipeline.prepare_root(plan, rep)
+            root = None if plan.test_boot else pipeline.prepare_root(plan, rep)
             print("\nPut the tablet in Download Mode: power off, hold Volume Up + Volume Down and plug in "
                   "the cable, then press Volume Up to continue.")
             import time
             while not flasher.find_download_mode():
                 time.sleep(1)
-            if not a.yes and input("Tablet found. Erase it and install? [y/N] ").lower() != "y":
+            question = ("Tablet found. Replace its boot partitions with the test kernel? [y/N] "
+                        if plan.test_boot else "Tablet found. Erase it and install? [y/N] ")
+            if not a.yes and input(question).lower() != "y":
                 return 1
             pipeline.flash_boot(images, rep)
+            if plan.test_boot:
+                hello = pipeline.test_boot(rep)
+                print(f"\nTest boot passed: {hello.get('model')}, kernel {hello.get('kernel')}, "
+                      f"userdata {hello.get('userdata', 0) >> 30} GiB. Nothing else was changed.")
+                return 0
             pipeline.install_root(root, pkg, rep)
             print(f"\nDone: {plan.distro.name} is starting on the tablet.")
     except (pipeline.PipelineError, flasher.FlashError) as e:

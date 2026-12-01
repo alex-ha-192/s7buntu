@@ -1,14 +1,43 @@
 #!/bin/sh
-# Ubuntu: the image was built for a Raspberry Pi. Keep its Pi kernel tooling
-# from trying to write a Pi boot partition when packages update.
+# Ubuntu: the root filesystem comes from Ubuntu's Raspberry Pi desktop image.
+# Its Mesa, GNOME and firmware are the standard archive packages; the Pi-only
+# parts are a handful of packages (kernel, boot and EEPROM tools, Pi settings).
+# Remove those once, offline, so the system is plain Ubuntu desktop.
+STATE=/var/lib/s7buntu
+set -f   # the package list holds patterns for dpkg, not for the shell
+PI_PKGS='ubuntu-desktop-raspi ubuntu-raspi-settings ubuntu-raspi-settings-desktop
+	linux-raspi linux-image-raspi linux-headers-raspi linux-image-*-raspi linux-modules-*-raspi
+	linux-firmware-raspi flash-kernel flash-kernel-piboot rpi-eeprom rpi-eeprom-firmware
+	raspi-utils raspi-utils-core raspi-utils-dt raspi-utils-eeprom raspi-utils-otp
+	libraspberrypi-bin pi-bluetooth u-boot-tools u-boot-rpi'
+
+# 1. Never let the Pi kernel tooling try to write a Pi boot partition
 if [ -x /usr/sbin/flash-kernel ] && ! dpkg-divert --list /usr/sbin/flash-kernel | grep -q s7buntu; then
 	dpkg-divert --package s7buntu --divert /usr/sbin/flash-kernel.raspi --rename /usr/sbin/flash-kernel
 	printf '#!/bin/sh\n# S7-buntu: the tablet boots its own kernel; nothing to flash.\nexit 0\n' > /usr/sbin/flash-kernel
 	chmod 755 /usr/sbin/flash-kernel
 	echo "flash-kernel diverted"
 fi
-# Pi kernels and firmware are never booted here; hold them so updates stay small
-if [ ! -e /var/lib/s7buntu/apt-held ] && command -v apt-mark >/dev/null; then
-	apt-mark hold $(dpkg-query -W -f '${Package}\n' 'linux-*raspi*' 'linux-firmware-raspi*' 2>/dev/null) >/dev/null 2>&1
-	touch /var/lib/s7buntu/apt-held
+
+# 2. Remove the Pi packages (once)
+[ -e $STATE/raspi-removed ] && exit 0
+command -v apt-get >/dev/null || exit 0
+installed=$(dpkg-query -W -f '${db:Status-Abbrev} ${Package}\n' $PI_PKGS 2>/dev/null | awk '$1 ~ /^ii/ {print $2}')
+if [ -z "$installed" ]; then
+	touch $STATE/raspi-removed
+	exit 0
+fi
+echo "removing Raspberry Pi packages: $(echo $installed | tr '\n' ' ')"
+# ubuntu-desktop-raspi is the metapackage that pulled in the desktop. Mark
+# everything else as manually installed first, so removing it (and any later
+# "apt autoremove") keeps the whole desktop.
+apt-mark manual $(apt-mark showauto | grep -vxF "$(echo "$installed")") >/dev/null 2>&1
+if timeout 600 env DEBIAN_FRONTEND=noninteractive apt-get -y -q \
+	-o Dpkg::Options::=--force-confold purge $installed; then
+	touch $STATE/raspi-removed
+	echo "Raspberry Pi packages removed"
+else
+	# Leave them; held packages cannot break updates
+	echo "could not remove the Pi packages; holding them instead"
+	apt-mark hold $installed >/dev/null 2>&1
 fi

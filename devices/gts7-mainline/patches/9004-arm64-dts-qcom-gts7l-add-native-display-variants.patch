@@ -1,0 +1,166 @@
+From 51da06402b761e38ef6a5103131d760771a7df17 Mon Sep 17 00:00:00 2001
+From: s7buntu <s7buntu@localhost>
+Date: Tue, 1 Dec 2026 16:12:28 +0000
+Subject: [PATCH 9004/9004] arm64: dts: qcom: gts7l: add native-display
+ variants
+
+Experimental Tab S7 device trees that hand the display from the firmware
+framebuffer to MDSS: both DSI links in dual, synchronised mode with
+C-PHY PHYs (three trios each), the NT36523 panel with its reset on
+GPIO 82 (shared with the in-cell touch) and the always-on LCD supply.
+The default gts7lwifi/gts7l trees keep the framebuffer.
+
+Not yet booted.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ arch/arm64/boot/dts/qcom/Makefile             |   2 +
+ .../sm8250-samsung-gts7l-native-display.dts   |  14 +++
+ ...m8250-samsung-gts7lwifi-native-display.dts | 100 ++++++++++++++++++
+ 3 files changed, 116 insertions(+)
+ create mode 100644 arch/arm64/boot/dts/qcom/sm8250-samsung-gts7l-native-display.dts
+ create mode 100644 arch/arm64/boot/dts/qcom/sm8250-samsung-gts7lwifi-native-display.dts
+
+diff --git a/arch/arm64/boot/dts/qcom/Makefile b/arch/arm64/boot/dts/qcom/Makefile
+index 5e2397d84..54eeafadc 100644
+--- a/arch/arm64/boot/dts/qcom/Makefile
++++ b/arch/arm64/boot/dts/qcom/Makefile
+@@ -365,7 +365,9 @@ dtb-$(CONFIG_ARCH_QCOM)	+= sm8150-sony-xperia-kumano-griffin.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= sm8250-hdk.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= sm8250-mtp.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= sm8250-samsung-gts7l.dtb
++dtb-$(CONFIG_ARCH_QCOM)	+= sm8250-samsung-gts7l-native-display.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= sm8250-samsung-gts7lwifi.dtb
++dtb-$(CONFIG_ARCH_QCOM)	+= sm8250-samsung-gts7lwifi-native-display.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= sm8250-samsung-gts7xlwifi.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= sm8250-samsung-r8q.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= sm8250-samsung-x1q.dtb
+diff --git a/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7l-native-display.dts b/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7l-native-display.dts
+new file mode 100644
+index 000000000..d9e0abd22
+--- /dev/null
++++ b/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7l-native-display.dts
+@@ -0,0 +1,14 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Samsung Galaxy Tab S7 LTE (SM-T875), driving the NT36523 panel natively.
++ * See sm8250-samsung-gts7lwifi-native-display.dts. Not yet booted.
++ */
++
++#include "sm8250-samsung-gts7lwifi-native-display.dts"
++
++/ {
++	model = "Samsung Galaxy Tab S7 (LTE, native display)";
++	compatible = "samsung,gts7l", "qcom,kona", "qcom,sm8250";
++
++	qcom,board-id = <8 0>, <8 1>, <8 2>, <8 3>, <8 4>, <8 5>, <8 6>, <8 7>;
++};
+diff --git a/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7lwifi-native-display.dts b/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7lwifi-native-display.dts
+new file mode 100644
+index 000000000..512f99ebc
+--- /dev/null
++++ b/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7lwifi-native-display.dts
+@@ -0,0 +1,100 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Samsung Galaxy Tab S7 (Wi-Fi), driving the NT36523 panel natively.
++ *
++ * Experimental variant of sm8250-samsung-gts7lwifi.dts: MDSS takes over
++ * from the firmware framebuffer, which brings GPU-composited display,
++ * brightness control and screen-off. The panel is the CSOT NT36523
++ * (Samsung PPA957DB1) on two DSI links in C-PHY mode, three trios each,
++ * 1600x2560 at 120 Hz; wiring from the Samsung GPL tree
++ * (kona-sec-gts7l-display-r00.dtsi, dsi_panel_NT36523_PPA957DB1).
++ * The ISL98608 bias supply keeps the levels the bootloader programmed.
++ *
++ * Status: written blind, not yet booted.
++ */
++
++#include <dt-bindings/phy/phy.h>
++#include "sm8250-samsung-gts7lwifi.dts"
++
++/ {
++	model = "Samsung Galaxy Tab S7 (Wi-Fi, native display)";
++};
++
++&mdss {
++	status = "okay";
++};
++
++/* MDSS owns the display clocks now; simpledrm hands over when it binds */
++&dispcc {
++	/delete-property/ protected-clocks;
++};
++
++&mdss_dsi0 {
++	vdda-supply = <&vreg_l9a_1p2>;
++	qcom,dual-dsi-mode;
++	qcom,sync-dual-dsi;
++	qcom,master-dsi;
++	status = "okay";
++
++	panel@0 {
++		compatible = "samsung,gts7l-csot-nt36523", "novatek,nt36523";
++		reg = <0>;
++		vddio-supply = <&lcd_vdd>;
++		/* Shared with the in-cell touch controller */
++		reset-gpios = <&tlmm 82 GPIO_ACTIVE_LOW>;
++		rotation = <90>;
++
++		ports {
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			port@0 {
++				reg = <0>;
++
++				panel_in_0: endpoint {
++					remote-endpoint = <&mdss_dsi0_out>;
++				};
++			};
++
++			port@1 {
++				reg = <1>;
++
++				panel_in_1: endpoint {
++					remote-endpoint = <&mdss_dsi1_out>;
++				};
++			};
++		};
++	};
++};
++
++&mdss_dsi0_out {
++	data-lanes = <0 1 2>;
++	remote-endpoint = <&panel_in_0>;
++};
++
++&mdss_dsi0_phy {
++	vdds-supply = <&vreg_l5a_0p88>;
++	phy-type = <PHY_TYPE_CPHY>;
++	status = "okay";
++};
++
++&mdss_dsi1 {
++	vdda-supply = <&vreg_l9a_1p2>;
++	qcom,dual-dsi-mode;
++	qcom,sync-dual-dsi;
++	/* DSI1 follows DSI0's clocks */
++	assigned-clock-parents = <&mdss_dsi0_phy DSI_BYTE_PLL_CLK>,
++				 <&mdss_dsi0_phy DSI_PIXEL_PLL_CLK>;
++	status = "okay";
++};
++
++&mdss_dsi1_out {
++	data-lanes = <0 1 2>;
++	remote-endpoint = <&panel_in_1>;
++};
++
++&mdss_dsi1_phy {
++	vdds-supply = <&vreg_l5a_0p88>;
++	phy-type = <PHY_TYPE_CPHY>;
++	status = "okay";
++};
+-- 
+2.43.0
+

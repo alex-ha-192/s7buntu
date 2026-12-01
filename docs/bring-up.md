@@ -2,45 +2,58 @@
 
 The Tab S7 11" kernel has never run on a tablet. This is how to test it without risking much, and how to collect what's needed when something fails.
 
+## Step 0: what to keep before you start
+
+- **Samsung firmware for your exact model and region** (for example SM-T870 with a UK `BTU` CSC), from a firmware downloader such as Bifrost or SamFirm. It holds the stock `BOOT`, `DTBO`, `VBMETA`, `SUPER` and NON-HLOS images, and it is how you go back to Android. Download Mode can only write, not read, so this is also the only practical "backup" of the stock partitions.
+- **Your data.** A full install erases `USERDATA`. Nothing else is erased.
+- **What S7-buntu writes:** `VBMETA` (verification off), `DTBO` (blanked), `BOOT` (the S7-buntu kernel) and, for a full install only, `USERDATA`. It never writes `SUPER`, `RECOVERY`, NON-HLOS (`apnhlos`), the modem, EFS or the bootloaders. The DSP, GPU and Wi-Fi firmware stays on the tablet and is copied into Linux at first boot from `apnhlos`.
+
 ## What can go wrong, and how to get back
 
-- **The bootloader rejects the image** and drops to Download Mode. Nothing else has been written yet. Flash Samsung's firmware (or a LineageOS `boot.img`) to go back.
+- **The bootloader rejects the image** and drops to Download Mode. Flash Samsung's firmware (or a LineageOS `boot.img`) to go back.
 - **The kernel crashes before the screen or USB comes up.** Hold Power + Volume Down for about 10 s to force a restart, then hold Volume Up + Volume Down with the cable plugged in to reach Download Mode. The previous kernel log is kept in RAM (pstore, `ramoops@9fa00000`). The next S7-buntu boot can read it from `/sys/fs/pstore`.
 - **Anything after that** can be fixed by running the app again; Download Mode can't be overwritten from Linux.
 
-## Step 1: boot without touching userdata
+## Step 1: test boot (no data touched)
 
-Build only the boot images, with a debug shell instead of an install:
+In the app, tick **Settings → Test boot only**, or use the command line:
 
 ```sh
-./S7-buntu.AppImage boot-images --kernel-package s7buntu-kernel-mainline.tar.xz \
-    --distro fedora-45-workstation --cmdline "s7.shell loglevel=7" -o test/
-heimdall flash --VBMETA test/vbmeta.img --DTBO test/dtbo.img --BOOT test/boot.img
+./S7-buntu.AppImage install --test-boot --kernel-package s7buntu-kernel-mainline.tar.xz
 ```
+
+This flashes `VBMETA`, `DTBO` and `BOOT` (sized from the tablet's own partition table), then waits for the kernel's installer to answer at 172.16.42.1:7070 and prints its log. `USERDATA` is not written: the test kernel stays in installer mode (`s7.install`) even if a system is already there. A pass proves several things at once: the bootloader accepted the image, the DTB and board ID matched, and USB works (PHY, Type-C routing, gadget).
 
 What to look for:
 
 | Sign | Meaning |
 |---|---|
-| Kernel messages appear on the screen, rotated to landscape | Kernel, DTB, framebuffer and fbcon all work |
-| PC sees a new USB network device (`S7-buntu installer`), and `telnet 172.16.42.1` gives a shell | USB, MAX77705 routing and the initramfs work |
+| Kernel messages on the screen, rotated to landscape | Kernel, DTB, framebuffer and fbcon all work |
+| The app reports *Test boot passed*; `telnet 172.16.42.1` gives a shell | USB, MAX77705 routing and the initramfs work |
+| Picture for a few seconds, then black, but USB answers | Display clocks or rails were switched off. Check `dmesg` for clk/GDSC/regulator messages |
 | Samsung logo, then back to Download Mode | The bootloader rejected the image. Note any red text on screen |
-| Black screen, no USB | Early crash. Force a restart and collect pstore (below) |
+| Black screen, no USB after 2 minutes | Early crash. Force a restart and collect pstore (below) |
 
-In the shell:
+The USB gadget is started in the background and retried for up to two minutes, so a slow USB/Type-C probe delays the network but can't stall boot.
+
+In the telnet shell:
 
 ```sh
 cat /run/s7buntu/init.log
-dmesg | grep -iE "nvt|touch|simple|fb|ufs|error|fail" | head -50
+dmesg | grep -iE "nvt|touch|simple|fb|ufs|udc|dwc3|error|fail" | head -50
 cat /proc/bus/input/devices          # is "nt36523-ts" there?
 cat /sys/fs/pstore/* 2>/dev/null     # log of the previous, crashed boot
 ```
 
 Touch test: `hexdump -C /dev/input/eventN` for the `nt36523-ts` device, then tap the screen. If probing failed, the log line `Unsupported touchscreen parameters: …` shows the bytes the controller returned. Those bytes are what the driver needs.
 
-## Step 2: full install
+## Step 2: the native display driver (optional)
 
-Run the app normally. The installer log stays available while the tablet is in installer mode:
+Once the framebuffer test boot works, tick **Settings → Display: experimental NT36523 driver** (CLI: `--native-display`) and test-boot again. Signs of success: `dmesg` shows the DSI hosts and `panel-novatek-nt36523` binding, there's a brief blank while MDSS takes over, then the picture returns and `/sys/class/backlight/` has an entry. If the screen stays dark, USB still answers. Collect `dmesg` and test-boot the default tree to get the picture back.
+
+## Step 3: full install
+
+Untick *Test boot only* and run the app normally. While the tablet is in installer mode, the installer log is available:
 
 ```sh
 ./S7-buntu.AppImage installer-log
@@ -49,9 +62,9 @@ Run the app normally. The installer log stays available while the tablet is in i
 After the switch to the installed system, these persist:
 
 - `/var/lib/s7buntu/init.log`: what the initramfs did on the last boot.
-- `/var/lib/s7buntu/firstboot.log`: firmware copied from the tablet, schema compilation.
+- `/var/lib/s7buntu/firstboot.log`: firmware copied from the tablet, Pi package removal (Ubuntu), schema compilation.
 - `journalctl -b`.
 
 ## Reporting
 
-Attach `init.log`, `dmesg`, `/proc/bus/input/devices`, and the tablet's model and bootloader version (shown in Download Mode).
+Attach `init.log`, `dmesg`, `/proc/bus/input/devices`, the output of `heimdall print-pit` (partition sizes) and the tablet's model and bootloader version (shown in Download Mode).

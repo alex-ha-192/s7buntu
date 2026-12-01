@@ -25,6 +25,8 @@ class Plan:
     github_repo: str = ""                # where kernel packages are published
     workdir: Path = field(default_factory=lambda: fetch.cache_dir() / "work")
     extra_cmdline: str = ""
+    display: str = "framebuffer"         # or "native-display" (experimental DTB variant)
+    test_boot: bool = False              # flash and boot the kernel, leave userdata alone
 
 
 class Reporter:
@@ -81,12 +83,19 @@ def build_boot_images(plan: Plan, pkg: KernelPackage, r: Reporter) -> dict[str, 
     """BOOT, DTBO and VBMETA images for this device and distro."""
     r.stage("boot", "Building the boot image")
     dtb_member = pkg.manifest["devices"].get(plan.device.id)
+    if plan.display != "framebuffer":
+        dtb_member = pkg.manifest.get("variants", {}).get(plan.device.id, {}).get(plan.display)
+        if not dtb_member:
+            raise PipelineError(f"This kernel package has no {plan.display} device tree for "
+                                f"{plan.device.name}")
     if not dtb_member:
         raise PipelineError(f"The kernel package has no device tree for {plan.device.name}")
     kernel = pkg.read(pkg.manifest["image"])
     dtb = pkg.read(dtb_member)
     b = plan.kernel.boot
     cmdline = " ".join(x for x in (b.get("cmdline", ""), f"s7.distro={plan.distro.family}",
+                                   # test boot: stay in the installer even if a system exists
+                                   "s7.install loglevel=7" if plan.test_boot else "",
                                    plan.extra_cmdline) if x)
     img = bootimg.BootImage(
         kernel=kernel + dtb,           # the Samsung bootloader takes an appended DTB
@@ -112,7 +121,7 @@ def build_boot_images(plan: Plan, pkg: KernelPackage, r: Reporter) -> dict[str, 
     for key, (path, data) in files.items():
         path.write_bytes(data)
         result[plan.device.partitions[key]] = path
-    r.log(f"boot.img: {len(img)} bytes, cmdline: {cmdline}")
+    r.log(f"boot.img: {len(img)} bytes, device tree {dtb_member}, cmdline: {cmdline}")
     return result
 
 
@@ -139,6 +148,44 @@ def prepare_root(plan: Plan, r: Reporter) -> diskimage.RootImage:
     return root
 
 
+PIT_BLOCK = 4096  # UFS: Heimdall's "Partition Block Count" is in 4 KiB blocks
+
+
+def fit_to_pit(images: dict[str, Path], pit: dict[str, int], by_upper: dict[str, str],
+               r: Reporter) -> dict[str, Path]:
+    """Re-pad BOOT and DTBO to the partition sizes the tablet itself reports.
+
+    Padding must reach the end of the partition: stale data there (an old AVB
+    footer) makes the bootloader reject the image. Images are zero-padded, so
+    stripping and re-adding trailing zeros never changes their content.
+    """
+    out = dict(images)
+    for part in ("BOOT", "DTBO", "VBMETA"):
+        if part not in images:
+            continue
+        size = pit[by_upper[part]] * PIT_BLOCK
+        path = images[part]
+        if part == "VBMETA":
+            if path.stat().st_size > size:
+                raise PipelineError(f"VBMETA image does not fit the {size}-byte partition")
+            continue
+        data = path.read_bytes().rstrip(b"\0")
+        if len(data) > size:
+            raise PipelineError(f"The {part} image needs {len(data)} bytes but the tablet's {part} "
+                                f"partition is only {size} bytes.")
+        if size < 4 << 20:
+            raise PipelineError(f"The tablet reports a {part} partition of only {size} bytes; "
+                                "refusing to flash an unexpected layout.")
+        if path.stat().st_size != size:
+            r.log(f"{part}: tablet partition is {size} bytes (image was padded to "
+                  f"{path.stat().st_size}); padding to the tablet's size")
+            path = path.with_name(path.stem + ".pit" + path.suffix)
+            path.write_bytes(data + b"\0" * (size - len(data)))
+        r.log(f"{part}: {len(data)} bytes used of {size}")
+        out[part] = path
+    return out
+
+
 def flash_boot(images: dict[str, Path], r: Reporter) -> None:
     r.stage("flash", "Checking the tablet's partition table")
     pit = flasher.read_pit(r.log)
@@ -148,6 +195,7 @@ def flash_boot(images: dict[str, Path], r: Reporter) -> None:
     if missing:
         raise PipelineError("This tablet has no " + ", ".join(missing) +
                             " partition. Is it a Galaxy Tab S7 (SM-T870/T875)?")
+    images = fit_to_pit(images, pit, by_upper, r)
     r.stage("flash", "Writing the boot partitions")
     order = ["VBMETA", "DTBO", "BOOT"]
     ordered = {by_upper[k.upper()]: images[k] for k in order if k in images}
@@ -158,6 +206,23 @@ def flash_boot(images: dict[str, Path], r: Reporter) -> None:
         r.progress(idx * 100 + pct, len(names) * 100)
 
     flasher.flash(ordered, prog, r.log, resume=True, reboot=True)
+
+
+def test_boot(r: Reporter, inst: Installer | None = None) -> dict:
+    """After flashing: wait for the kernel's installer to answer, change nothing.
+
+    Proves the bootloader accepted the image, the device tree and board ID
+    matched, and USB (PHY, Type-C routing, gadget) works.
+    """
+    inst = inst or Installer()
+    r.stage("connect", "Waiting for the new kernel to answer over USB")
+    hello = inst.wait(timeout=600, cancelled=r.cancelled)
+    r.log(f"tablet answered: {hello}")
+    try:
+        r.log(inst.log())
+    except Exception as e:  # noqa: BLE001 - diagnostics only
+        r.log(f"(installer log unavailable: {e})")
+    return hello
 
 
 def install_root(root: diskimage.RootImage, pkg: KernelPackage, r: Reporter,

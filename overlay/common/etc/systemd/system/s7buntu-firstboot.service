@@ -9,7 +9,8 @@ Before=display-manager.service systemd-user-sessions.service bluetooth.service N
 Type=oneshot
 ExecStart=/usr/libexec/s7buntu/firstboot
 RemainAfterExit=yes
-TimeoutStartSec=120
+# First boot may remove packages (Ubuntu); later boots take a second
+TimeoutStartSec=900
 
 [Install]
 WantedBy=multi-user.target

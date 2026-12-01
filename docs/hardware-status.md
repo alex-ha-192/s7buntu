@@ -9,8 +9,9 @@ Kernel: Linux 7.3 + the Tab S7+ series ([JeyKul/gts7xl-mainline](https://github.
 | Boot from the stock bootloader (v1 boot image, appended DTB, board-id) | ✅ | Board IDs `<8 2>`…`<8 7>` (Wi-Fi), `<8 0>`…`<8 7>` (LTE) | Likely |
 | CPU, RAM, UFS, reserved memory | ✅ | Same SoC, same Samsung memory map (`kona-sec-memory-common`) | Likely |
 | USB gadget (installer), USB-C role switch | ✅ | Same MAX77705, same `usbroute` | Likely |
-| Display | Native S6TUUM3 AMOLED driver | NT36523 LCD on dual C-PHY DSI, **no mainline driver**. The bootloader's framebuffer is kept (`simple-framebuffer`, 1600×2560, rotated to landscape through the panel-orientation property) | Picture yes. **No brightness control, no GPU scanout, no screen-off** |
-| GPU (Adreno 650) | ✅ | Same; zap firmware copied from the tablet at first boot | GPU works, but GNOME renders in software on the framebuffer until the panel driver exists |
+| Display (default) | Native S6TUUM3 AMOLED driver | CSOT NT36523 LCD (Samsung PPA957DB1) on dual C-PHY DSI. The default device tree keeps the bootloader's framebuffer (`simple-framebuffer`, 1600×2560, rotated to landscape through the panel-orientation property; dispcc clocks protected, MDSS power domain held, LCD rails always on) | Picture yes. No brightness control, no GPU scanout, no screen-off |
+| Display (experimental, opt-in) | | `panel-novatek-nt36523` extended with a `samsung,gts7l-csot-nt36523` entry: the vendor on-sequence packet for packet, 1600×2560 at 120 Hz, three C-PHY trios per link, DCS brightness 0–382 sent on both links. `*-native-display` device trees enable MDSS, both DSIs and `phy-type = <PHY_TYPE_CPHY>` on both PHYs (the same layout the Xiaomi Pad 5 Pro uses upstream) | Unknown: the first thing to try after a working framebuffer boot. If the panel doesn't come up the screen goes dark, but USB networking still works, and flashing the default tree again brings the picture back |
+| GPU (Adreno 650) | ✅ | Same; zap firmware copied from the tablet at first boot | With the native display: GPU-composited GNOME. With the framebuffer: GNOME renders in software |
 | Touch | ST FTS (different chip) | NT36523 in-cell, I2C `0x01` on i2c5, IRQ GPIO 15. `novatek-nvt-ts` extended for it (no reset or supply handling, chip ID logged) | Probable; the most important thing to verify |
 | S Pen (Wacom W9021) | ✅ | Same bus and IRQ; supply moved to GPIO 26 (GPIO 93 is the LCD buck here) | Likely; axes may need flipping (stock inverts X instead of Y) |
 | Book Cover Keyboard (pogo) | ✅ | Same bus, GPIOs and protocol; the 11" keyboard has a different top row | Keys work; the F-row may map differently |
@@ -28,14 +29,14 @@ Kernel: Linux 7.3 + the Tab S7+ series ([JeyKul/gts7xl-mainline](https://github.
 - Landscape by default (panel orientation from the device tree), 200% scale picked by GNOME from the panel's physical size, with 125–175% fractional scaling enabled in Settings.
 - Touchscreen and S Pen marked as built-in panel devices. The pogo keyboard is marked built-in, so GNOME hides the on-screen keyboard while the keyboard cover is attached.
 - Windows open maximised, battery percentage shown, hot corner off, tap-to-click and natural scrolling on the cover trackpad, sensible idle and suspend times.
-- Ubuntu: the Dock is at the bottom, auto-hiding, with 56 px touch targets. The Pi kernel tooling is neutralised so updates don't fail.
+- Ubuntu: the Dock is at the bottom, auto-hiding, with 56 px touch targets. On first boot the Raspberry Pi-only packages (Pi kernel, flash-kernel, EEPROM and Pi utilities, Pi settings) are removed offline, after marking the rest of the desktop as manually installed, so the result is plain Ubuntu desktop. Mesa, GNOME and `linux-firmware` in that image are the standard archive packages.
 - Fedora: SELinux off (the tablet kernel is built without it) and `dnf` excludes the generic kernel packages.
 - First boot: the filesystem grows to fill the tablet, and DSP, video and GPU firmware is taken from the tablet's own NON-HLOS partition, never downloaded.
 
 ## Next steps, in order of impact
 
-1. Boot test on hardware ([bring-up.md](bring-up.md)): framebuffer, touch, USB installer.
-2. NT36523 panel driver (`panel-novatek-nt36523` already handles dual-DSI 1600×2560 for Xiaomi tablets; the Tab S7 needs C-PHY and its own init sequence from `kona-sec-gts7l-display-r00.dtsi`). This unlocks GPU-accelerated GNOME, brightness and screen-off.
+1. Test boot on hardware ([bring-up.md](bring-up.md)): framebuffer, touch, USB installer.
+2. Try the native-display device tree (Settings → Display). If the picture comes up, it brings GPU-accelerated GNOME, brightness and screen-off; then it becomes the default. Things to check if it doesn't: C-PHY timing (the Samsung tree lists `qcom,mdss-dsi-panel-phy-timings` and PHY tuning values that mainline computes itself), and the ISL98608 bias supply on i2c8 (`0x29`, VP/VN 5.5 V), which the bootloader programs and the driver currently leaves alone.
 3. Ship the sensor bridge, for auto-rotate and auto-brightness.
 4. Check the pen axes and the keyboard F-row against the stock keymap.
 

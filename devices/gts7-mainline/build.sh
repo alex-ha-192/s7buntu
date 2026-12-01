@@ -6,7 +6,8 @@
 # Output: <workdir>/s7buntu-kernel-mainline.tar.xz containing
 #   manifest.json        kernel release, DTB names, file checksums
 #   Image.gz             kernel with the S7-buntu initramfs built in
-#   dtbs/*.dtb           one per supported tablet
+#   dtbs/*.dtb           one per supported tablet, plus experimental
+#                        native-display variants
 #   modules.tar.xz       modules/<release>/..., installed into the system by
 #                        the installer (kept out of the kernel image so the
 #                        bootloader loads a normal-sized kernel)
@@ -99,7 +100,7 @@ P=$WORK/pkg
 rm -rf "$P"; mkdir -p "$P"/dtbs
 gzip -9nc out/arch/arm64/boot/Image > "$P"/Image.gz
 tar -C modroot/lib -cJf "$P"/modules.tar.xz modules
-for d in gts7lwifi gts7l; do
+for d in gts7lwifi gts7l gts7lwifi-native-display gts7l-native-display; do
 	cp out/arch/arm64/boot/dts/qcom/sm8250-samsung-$d.dtb "$P"/dtbs/$d.dtb
 done
 python3 - "$P" "$KREL" "$VERSION" "$BASE_COMMIT" <<'EOF'
@@ -117,6 +118,11 @@ json.dump({
     "s7buntu_version": version,
     "base_commit": base,
     "devices": {"gts7lwifi": "dtbs/gts7lwifi.dtb", "gts7l": "dtbs/gts7l.dtb"},
+    # Optional device trees; the app offers them as experimental choices
+    "variants": {
+        "gts7lwifi": {"native-display": "dtbs/gts7lwifi-native-display.dtb"},
+        "gts7l": {"native-display": "dtbs/gts7l-native-display.dtb"},
+    },
     "image": "Image.gz",
     "modules": "modules.tar.xz",
     "files": files,

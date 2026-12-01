@@ -10,7 +10,6 @@ import os
 import subprocess
 import tarfile
 import threading
-from pathlib import Path
 
 import pytest
 
@@ -35,10 +34,13 @@ def _modules_tar():
 
 def _kernel_package(tmp_path):
     kernel, dtb = os.urandom(200000), b"\xd0\x0d\xfe\xed" + os.urandom(5000)
-    files = {"Image.gz": kernel, "dtbs/gts7lwifi.dtb": dtb, "modules.tar.xz": _modules_tar()}
+    native = b"\xd0\x0d\xfe\xed" + b"native" + os.urandom(100)
+    files = {"Image.gz": kernel, "dtbs/gts7lwifi.dtb": dtb, "modules.tar.xz": _modules_tar(),
+             "dtbs/gts7lwifi-native-display.dtb": native}
     manifest = {"format": 1, "kernel": "mainline", "kernel_release": "7.3.0-s7buntu",
                 "devices": {"gts7lwifi": "dtbs/gts7lwifi.dtb"}, "image": "Image.gz",
                 "modules": "modules.tar.xz",
+                "variants": {"gts7lwifi": {"native-display": "dtbs/gts7lwifi-native-display.dtb"}},
                 "files": {k: hashlib.sha256(v).hexdigest() for k, v in files.items()}}
     p = tmp_path / "kpkg.tar.xz"
     with tarfile.open(p, "w:xz") as t:
@@ -86,6 +88,21 @@ def test_boot_images(tmp_path):
     assert b.kernel == kernel + dtb and b.header_version == 1 and b.pagesize == 2048
     assert "s7.distro=fedora" in b.cmdline and "fbcon=rotate:1" in b.cmdline
     assert imgs["DTBO"].read_bytes().count(0) == imgs["DTBO"].stat().st_size
+
+
+def test_native_display_and_test_boot(tmp_path):
+    cat = catalog.load()
+    pkg_path, kernel, _ = _kernel_package(tmp_path)
+    pkg = pipeline.open_kernel_package(pkg_path)
+    plan = pipeline.Plan(cat.devices["gts7lwifi"], cat.kernels["mainline"],
+                         cat.distros["ubuntu-26.04"], kernel_package=pkg_path,
+                         workdir=tmp_path / "work", display="native-display", test_boot=True)
+    b = bootimg.BootImage.unpack(pipeline.build_boot_images(plan, pkg, R())["BOOT"].read_bytes())
+    assert b.kernel == kernel + pkg.read("dtbs/gts7lwifi-native-display.dtb")
+    assert "s7.install" in b.cmdline.split()
+    plan.device = cat.devices["gts7l"]          # the test package has no LTE variant
+    with pytest.raises(pipeline.PipelineError, match="native-display"):
+        pipeline.build_boot_images(plan, pkg, R())
 
 
 def test_corrupt_kernel_package_is_refused(tmp_path):

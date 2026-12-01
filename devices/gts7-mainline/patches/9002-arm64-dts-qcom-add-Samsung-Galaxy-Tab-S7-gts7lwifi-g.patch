@@ -1,7 +1,7 @@
 From 9024502d7022360d6beed898833fd18b3e91d588 Mon Sep 17 00:00:00 2001
 From: s7buntu <s7buntu@localhost>
 Date: Thu, 19 Nov 2026 16:25:12 +0000
-Subject: [PATCH 9002/9002] arm64: dts: qcom: add Samsung Galaxy Tab S7
+Subject: [PATCH 9002/9004] arm64: dts: qcom: add Samsung Galaxy Tab S7
  (gts7lwifi, gts7l)
 
 The 11-inch Tab S7 shares its board with the Tab S7+ except for the

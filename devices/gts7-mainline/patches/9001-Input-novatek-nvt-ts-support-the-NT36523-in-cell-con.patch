@@ -1,7 +1,7 @@
 From ff48ded3ba105552f4522b88fd6fb17a89806125 Mon Sep 17 00:00:00 2001
 From: s7buntu <s7buntu@localhost>
 Date: Thu, 19 Nov 2026 16:25:12 +0000
-Subject: [PATCH 9001/9002] Input: novatek-nvt-ts: support the NT36523 in-cell
+Subject: [PATCH 9001/9004] Input: novatek-nvt-ts: support the NT36523 in-cell
  controller
 
 The NT36523 in the Galaxy Tab S7 is a TDDI part: the touch block shares
