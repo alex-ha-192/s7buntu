@@ -5,6 +5,7 @@ import os
 import re
 import shutil
 import subprocess
+import time
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -129,6 +130,30 @@ def read_pit(on_line: Callable[[str], None] = lambda s: None) -> dict[str, int]:
     return parts
 
 
+class SessionRefused(FlashError):
+    """The bootloader would not start a second Heimdall session in this Download Mode visit."""
+
+
+def wait_for_reentry(cancelled: Callable[[], bool] = lambda: False,
+                     timeout: float = 600, poll: float = 0.5,
+                     find: Callable[[], object] = None) -> None:
+    """Wait for the tablet to leave Download Mode and come back to it."""
+    find = find or find_download_mode
+    deadline = time.monotonic() + timeout
+    left = False
+    while time.monotonic() < deadline:
+        if cancelled():
+            raise InterruptedError("cancelled")
+        present = find() is not None
+        if not present:
+            left = True
+        elif left:
+            time.sleep(2)  # let the bootloader finish setting up USB
+            return
+        time.sleep(poll)
+    raise FlashError("The tablet didn't come back in Download Mode in time.")
+
+
 def flash(images: dict[str, Path], progress: Callable[[str, int], None],
           log: Callable[[str], None], resume: bool = True, reboot: bool = True) -> None:
     """Flash {PARTITION: file}. progress(partition, percent)."""
@@ -141,11 +166,14 @@ def flash(images: dict[str, Path], progress: Callable[[str, int], None],
         args += [f"--{part}", str(path)]
     current = {"part": ""}
 
+    tail: list[str] = []
+
     def line(s: str):
         if _PCT.fullmatch(s):
             progress(current["part"], min(100, int(s[:-1])))
             return
         log(s)
+        tail.append(s)
         m = re.match(r"Uploading (\S+)", s)
         if m:
             current["part"] = m.group(1)
@@ -153,4 +181,7 @@ def flash(images: dict[str, Path], progress: Callable[[str, int], None],
 
     rc = _run(args, line)
     if rc != 0:
+        if any("Failed to begin session" in t for t in tail) and not any(
+                t.startswith("Uploading") for t in tail):
+            raise SessionRefused("The tablet refused a second Heimdall session.")
         raise FlashError("Heimdall reported an error while flashing (see the log).")

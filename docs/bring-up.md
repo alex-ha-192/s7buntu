@@ -22,7 +22,9 @@ In the app, tick **Settings → Test boot only**, or use the command line:
 ./S7-buntu.AppImage install --test-boot --kernel-package s7buntu-kernel-mainline.tar.xz
 ```
 
-This flashes `VBMETA`, `DTBO` and `BOOT` (sized from the tablet's own partition table), then waits for the kernel's installer to answer at 172.16.42.1:7070 and prints its log. `USERDATA` is not written: the test kernel stays in installer mode (`s7.install`) even if a system is already there. A pass proves several things at once: the bootloader accepted the image, the DTB and board ID matched, and USB works (PHY, Type-C routing, gadget).
+This flashes `VBMETA`, `DTBO` and `BOOT` (sized from the tablet's own partition table), then waits for the kernel's installer to answer at 172.16.42.1:7070 and prints its log. `USERDATA` is not written: the test kernel stays in installer mode (`s7.install`) even if a system is already there. Some bootloaders accept only one Heimdall session per Download Mode visit: reading the partition table uses it up, and the flash is refused with *Failed to begin session*. Nothing has been written at that point. The app then asks you to restart Download Mode (Power + Volume Down until the screen goes black, then straight away Volume Up + Volume Down), notices the tablet coming back and flashes in a fresh session.
+
+A pass proves several things at once: the bootloader accepted the image, the DTB and board ID matched, and USB works (PHY, Type-C routing, gadget).
 
 What to look for:
 

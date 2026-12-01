@@ -205,7 +205,19 @@ def flash_boot(images: dict[str, Path], r: Reporter) -> None:
         idx = names.index(part) if part in names else 0
         r.progress(idx * 100 + pct, len(names) * 100)
 
-    flasher.flash(ordered, prog, r.log, resume=True, reboot=True)
+    try:
+        flasher.flash(ordered, prog, r.log, resume=True, reboot=True)
+    except flasher.SessionRefused:
+        # Some bootloaders accept only one session per Download Mode visit.
+        # Nothing was written: restart Download Mode and flash in a new session.
+        r.stage("flash", "Restart Download Mode: hold Power + Volume Down until the screen goes "
+                         "black, then at once hold Volume Up + Volume Down (cable plugged in) "
+                         "and press Volume Up at the warning")
+        r.log("The tablet accepts one session per Download Mode visit. Nothing has been written. "
+              "Waiting for it to restart into Download Mode...")
+        flasher.wait_for_reentry(r.cancelled)
+        r.stage("flash", "Writing the boot partitions")
+        flasher.flash(ordered, prog, r.log, resume=False, reboot=True)
 
 
 def test_boot(r: Reporter, inst: Installer | None = None) -> dict:

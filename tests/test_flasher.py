@@ -90,3 +90,58 @@ def test_fit_to_pit_refuses_too_small(tmp_path):
     from s7buntu import pipeline
     with pytest.raises(pipeline.PipelineError, match="only"):
         _fit(tmp_path, 512, content=b"x" * (3 << 20))   # 2 MiB partition
+
+
+REFUSING = r'''#!/bin/sh
+case "$1" in
+print-pit)
+  for p in BOOT:17408 DTBO:2560 VBMETA:16 USERDATA:28000000; do
+    printf -- 'Partition Block Count: %s\nPartition Name: %s\n\n' "${p#*:}" "${p%%:*}"
+  done ;;
+flash)
+  echo "$@" >> "$FAKE_ARGS"
+  if [ "$2" = "--resume" ]; then
+    printf 'Initialising connection...\nBeginning session...\nERROR: Failed to begin session!\nReleasing device interface...\n'
+    exit 1
+  fi
+  printf 'Uploading BOOT\n100%%\nBOOT upload successful\n' ;;
+esac
+'''
+
+
+def test_refused_second_session_retries_after_reentry(tmp_path, monkeypatch):
+    from s7buntu import pipeline
+    _fake(tmp_path, monkeypatch)
+    (tmp_path / "heimdall").write_text(REFUSING)
+    waited = []
+    monkeypatch.setattr(flasher, "wait_for_reentry", lambda cancelled: waited.append(1))
+    imgs = {}
+    for p in ("BOOT", "DTBO", "VBMETA"):
+        imgs[p] = tmp_path / f"{p}.img"
+        imgs[p].write_bytes(b"x" + b"\0" * 4095)
+    stages = []
+
+    class R(pipeline.Reporter):
+        def stage(self, key, text):
+            stages.append(text)
+
+    pipeline.flash_boot(imgs, R())
+    calls = (tmp_path / "args").read_text().splitlines()
+    assert waited == [1]
+    assert calls[0].startswith("flash --resume") and not calls[1].startswith("flash --resume")
+    assert any("Restart Download Mode" in s for s in stages)
+
+
+def test_other_flash_errors_are_not_retried(tmp_path, monkeypatch):
+    import pytest
+    _fake(tmp_path, monkeypatch)
+    (tmp_path / "heimdall").write_text("#!/bin/sh\nprintf 'Uploading BOOT\\nERROR: Failed to send file part packet!\\n'\nexit 1\n")
+    with pytest.raises(flasher.FlashError) as e:
+        flasher.flash({"BOOT": tmp_path / "b.img"}, lambda p, c: None, lambda s: None)
+    assert not isinstance(e.value, flasher.SessionRefused)
+
+
+def test_wait_for_reentry_needs_leave_then_return(monkeypatch):
+    seq = iter([object(), object(), None, None, object()])
+    monkeypatch.setattr(flasher.time, "sleep", lambda s: None)
+    flasher.wait_for_reentry(find=lambda: next(seq), poll=0)
