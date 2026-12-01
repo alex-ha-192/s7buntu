@@ -23,7 +23,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends build-essential bc bison flex libssl-dev \
-            libelf-dev cpio kmod gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu xz-utils ccache
+            libelf-dev cpio kmod gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu libc6-dev-arm64-cross xz-utils ccache python3
       - uses: actions/cache@v4
         with:
           path: ~/.cache/ccache

@@ -12,7 +12,7 @@
 #                        the installer (kept out of the kernel image so the
 #                        bootloader loads a normal-sized kernel)
 #
-# Needs: git, make, gcc-aarch64-linux-gnu, bc, bison, flex, libssl-dev, cpio,
+# Needs: git, make, gcc-aarch64-linux-gnu, libc6-dev-arm64-cross, bc, bison, flex, libssl-dev, cpio,
 # python3, xz. Runs as an ordinary user.
 set -eu
 
@@ -51,7 +51,11 @@ if [ ! -x busybox/busybox ]; then
 	[ -d busybox ] || git clone -q --depth 1 -b "$BUSYBOX_TAG" "$BUSYBOX_URL" busybox
 	make -C busybox -s defconfig >/dev/null
 	sed -i 's/^# CONFIG_STATIC is not set/CONFIG_STATIC=y/; s/^CONFIG_TC=y/# CONFIG_TC is not set/' busybox/.config
-	make -C busybox -s -j"$JOBS" >/dev/null 2>&1
+	if ! make -C busybox -s -j"$JOBS" >busybox.log 2>&1; then
+		tail -40 busybox.log >&2
+		echo "busybox build failed (static aarch64 build needs libc6-dev-arm64-cross)" >&2
+		exit 1
+	fi
 fi
 
 step "Kernel configuration"
