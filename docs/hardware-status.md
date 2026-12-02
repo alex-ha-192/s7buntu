@@ -17,8 +17,8 @@ Kernel: Linux 7.3 + the Tab S7+ series ([JeyKul/gts7xl-mainline](https://github.
 | Book Cover Keyboard (pogo) | ✅ | Same bus, GPIOs and protocol; the 11" keyboard has a different top row | Keys work; the F-row may map differently |
 | Wi-Fi / Bluetooth (QCA6390) | ✅ | Same GPIOs, same firmware | ✅ Confirmed (Fedora, 2026-12-02): Wi-Fi scans; Bluetooth powered with the tablet's own address |
 | Battery, charging (MAX77705) | ✅ | Same; 8000 mAh set | Likely |
-| Speakers (4× CS35L41) | ✅ | Same addresses; calibration from the tablet's EFS | Amps probe with firmware and calibration (4×). The card never appeared: its DisplayPort link waited for MDSS, which is off with the framebuffer; fixed by patch 9014, to confirm |
-| Cameras | ✅ | Samsung's tree for every 11" revision includes the S7+'s camera file (s5k3m5 rear, s5k5e9 ultrawide, s5k4ha front) | All three sensors detected (s5k3m5 + dw9807 focus, two s5k-tab); frames not yet tried |
+| Speakers (4× CS35L41) and microphone | ✅ | Same addresses; calibration from the tablet's EFS | Card, amps (firmware + calibration) and UCM profile up; PipeWire shows Speakers and Microphone as defaults. Mic capture fixed by 9023 (1 s test: real signal). Sound heard and left/right in landscape: to confirm |
+| Cameras | ✅ | Samsung's tree for every 11" revision includes the S7+'s camera file (s5k3m5 rear, s5k5e9 ultrawide, s5k4ha front) | Picture in the Camera app (owner). Rotation turned a quarter for the portrait-scanned panel (9020): upright picture to confirm |
 | Sensors (SLPI: accelerometer, light) | ✅ via `gts7xl-sensord` | Same DSP; sensor configs and registry copied read-only from the tablet's vendor and persist | ✅ Sensor DSP up, gyro/magnetometer/compass/light bridges present (Fedora). Auto-rotate service needed `uinput` loaded; fixed, to confirm |
 | Suspend | 🟡 | | Switched off for now (systemd, logind, GNOME): the first try never woke up |
 | Clock (PM8150 RTC) | ✅ offset service | Same PMIC | RTC counter starts at 1970 and is read-only: an offset is saved once NTP synced and added back at boot (S7+ method); to confirm |
