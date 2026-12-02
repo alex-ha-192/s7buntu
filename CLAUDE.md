@@ -73,7 +73,7 @@ watched, never a long unattended run. Brightness depends on this.
 ## Build and test
 
 ```sh
-python3 -m pytest -q tests                          # 63 tests (7 skipped without qemu)
+python3 -m pytest -q tests                          # 64 tests (7 skipped without qemu)
 devices/gts7-mainline/build.sh build/kernel          # kernel package; incremental after the first build
 packaging/build-appimage.sh                          # build/S7-buntu-0.1.0-x86_64.AppImage
 ./build/S7-buntu-0.1.0-x86_64.AppImage install --test-boot --kernel-package build/kernel/s7buntu-kernel-mainline.tar.xz
@@ -85,56 +85,37 @@ aarch64 libc headers, bc, bison, flex, openssl, cpio, xz, python3).
 CI (`.github/workflows/kernel.yml`) publishes the `kernel-latest` release the
 app downloads by default; a cold CI build takes ~2.5 h.
 
-## Hardware status on the owner's SM-T870 (2026-12-02)
+## Status on the owner's SM-T870 (Fedora 45), updated 2026-12-02 14:50
 
-Full Ubuntu install boots. Works: display via the bootloader framebuffer
-(simpledrm), touch (nvt-ts NT36523, ~120 Hz events), battery level and
-charging, keyboard cover, UFS, SD card, USB in installer mode.
+Keep this table current: update it whenever an item changes, so the next
+session starts from the truth. Details and timeline: `docs/overnight-log.md`.
 
-Not working, in the owner's words, with what we know:
+| # | Item | State | Next step |
+|---|---|---|---|
+| 1 | GNOME login | ✅ confirmed (fix: overlay made / and /etc root-owned) | - |
+| 2 | Wi-Fi | ✅ scans, own MAC from efs | - |
+| 3 | Bluetooth | ✅ hci0 up with efs address | scan test |
+| 4 | Sound | Card + amps + firmware + calibration OK. Speakers: UCM HiFi profile was dropped because the **mic PCM (hw:S7,1) fails hw_params EINVAL**; mic taken out of UCM (ef6d683), speakers to confirm. | Confirm speakers, L/R in landscape. Debug mic capture (MultiMedia2 / VA macro / VA_CODEC_DMA_TX_0 hw_params), then put the Mic device back in `ucm2/Samsung/gts7/HiFi.conf`. |
+| 5 | Display / GPU / brightness | Framebuffer (simpledrm) only. Native display **disabled** (see above). simpledrm now votes interconnect + MMCX (9018/9019). Idle CPU fixed (98.7%: charger uevent storm, 9017). GNOME renders in software. | Brightness is DCS-only (0x51 over DSI): needs a reviewed native display or a DCS-over-live-link driver; **owner's go-ahead first**. |
+| 6 | Suspend / shutdown | Suspend disabled; S7+ sleep hooks ported (inert); screen off worked on native only | Shutdown-hang culprit (9006 logs it); s2idle needs screen off |
+| 7 | Cameras | ✅ picture in Snapshot (owner); rotation +90 for all sensors (9020) to confirm | Confirm rear/front orientation |
+| 8 | CPU name | 9009 in kernel | Confirm in Settings → About |
+| 9 | S Pen | Digitizer answers (LDO13 supply, 9015) | Owner doesn't have the pen now |
+| 10 | Auto-rotate / brightness | Matrix `-1,0,0; 0,-1,0` (S7+ was 90° off, identity 180° off), to confirm; light sensor bridge up | Confirm all four directions |
+| 11 | Touch / splash | Touch works | Check rotation mapping |
+| 12 | Clock / video / cover | ✅ RTC offset restore (offline), ✅ iris H.264 enc/dec round trip, ✅ cover keyboard/touchpad | - |
+| 13 | kernel-latest / docs | CI current (newest push wins, ~6 min incremental) | Keep docs in step |
 
-| Problem | Cause / lead |
-|---|---|
-| No brightness, GNOME in software rendering, laggy scrolling, 35-50% CPU on all cores | simpledrm only. Fix = native display: `--native-display` / Settings → Display (MDSS + dual C-PHY DSI + `panel-novatek-nt36523` entry `samsung,gts7l-csot-nt36523`, patches 9003/9004). Never tried on hardware. With it, add the S7+ udev rules `61-mutter-primary-gpu.rules` and `62-...-panel-card.rules` (see below). Also check CPU load isn't the PCIe host retry loop (`qcom-pcie 1c00000.pcie: cannot initialize host`, re-probing every few seconds). |
-| No Wi-Fi / Bluetooth | QCA6390. S7+ loads `pwrseq-qcom-wcn`, `pci-pwrctrl-pwrseq`, `qrtr-mhi`, `ath11k_pci` from a script after the GPU, and `hci_uart` from modules-load.d; sets the BT address with btmgmt from `efs:/bluetooth/bt_addr` and the Wi-Fi MAC from `efs:/wifi/.mac.info`. We do none of this. All are modules in our kernel. |
-| No sound | S7+ blacklists `qcom_q6v5_pas qcom_glink_smem snd_soc_cs35l41_i2c snd_soc_sm8250 apr` and loads them in order from `audio-up` (12 s pause before `snd-soc-sm8250`), sets amp mixer controls, keeps amps awake, then loads PulseAudio sinks. Needs amp firmware from `super`→vendor (`firmware/cs35l40-spk-dsp1-spk-prot.{wmfw,bin}` → `/usr/lib/firmware/cirrus/cs35l41-dsp1-spk-prot.*`) and calibration from `sec_efs:/cirrus/*_cal*` → `cirrus/cs35l41-cal-11-00{40..43}.bin`. Ubuntu uses PipeWire: check pipewire-pulse accepts the `pactl load-module` calls or use a WirePlumber/UCM approach. |
-| No camera | S7+ has libcamera simple-pipeline tuning files and a webcam service; sensors on the 11" may differ. Needs logs. |
-| CPU not shown in GNOME Settings | arm64 /proc/cpuinfo has no "model name". Idea: small kernel patch printing `model name : Qualcomm Snapdragon 865+` (from DT). |
-| Can't wake from suspend (screen stays on, power key dead) | Owner wants suspend to work eventually. Stop-gap: disable suspend (logind + sleep.conf + GNOME defaults). Real fix needs the native display (screen off) and the S7+ suspend work (`gts7xl-sleep`, RPMh votes, patches 0075-0078 already in base). |
-| S Pen | `samsung-w90xx 17-0056: digitizer not responding` (-ENXIO) even after enabling vdd_spen (GPIO 26) + 200 ms. Probe with i2cdetect on bus 17; check the supply GPIO; driver has S7+ panel size 273x167 mm (11" is 148x236). |
+Kernel-only updates run fully over USB now (Fedora restarts itself into
+Download Mode): `install --kernel-only --device gts7lwifi --kernel-package
+build/kernel/s7buntu-kernel-mainline.tar.xz --yes`. Tell the owner before each
+restart. The diagnostics report (`s7buntu report`) covers UCM/ACP probe,
+PipeWire per user, interconnect/genpd votes, uevents, camera, video codec.
 
-Reference for all of the above: the S7+ project's `rootfs/overlay/` (clone
-https://github.com/JeyKul/gts7xl-mainline; MIT). Key files:
-`usr/local/sbin/gts7xl-hw`, `usr/local/sbin/audio-up`,
-`usr/local/sbin/gts7xl-firstboot` (Python; copies adsp/cdsp/venus/zap from
-apnhlos, amp firmware from super's vendor LP partition, calibration, BT/Wi-Fi
-addresses), `etc/modprobe.d/adsp.conf`, `etc/modules-load.d/bluetooth.conf`,
-`etc/udev/rules.d/6*.rules`, `etc/systemd/system/gts7xl-hw.service`,
-`gts7xl-bt-addr.service`, `usr/lib/systemd/system-sleep/*`.
-Our firstboot (`overlay/common/usr/libexec/s7buntu/firstboot`) only copies
-adsp/cdsp/slpi/venus/zap.
-
-## Done on 2026-12-02 overnight (see docs/overnight-log.md for what is confirmed)
-
-- App/CLI: `s7buntu reboot-download` (installer s7tool `REBOOT download`, or the
-  installed system's diagnostics socket), `install --kernel-only` (GUI: Settings),
-  `report`, PIT cache per serial. Download Mode is entered over USB when possible.
-- Installed system: USB NCM link at 172.16.42.1 with a read-only diagnostics
-  socket on 7072 (`overlay/common/usr/libexec/s7buntu/diag`; HELLO, REPORT,
-  JOURNAL, JOURNAL-PREV, `REBOOT download`). No shell on purpose.
-- Fedora: `systemctl preset-all` disabled our units; fixed with a preset file,
-  and /init links overlay units by WantedBy= on every boot. /var is a separate
-  btrfs subvolume; /init mounts it.
-- Kernel patches 9006 (reboot watchdog, logs the hung device), 9007 (download
-  reboot mode), 9008 (sound card name), 9009 (cpuinfo model name), 9010 (S Pen
-  range/geometry), 9011 (plymouth.* through CMDLINE_FORCE), 9012 (lowest
-  brightness never black); config: compressed firmware loading (Fedora's .xz).
-- S7+ bring-up ported: `device-data` (amp firmware, calibration, BT/Wi-Fi
-  addresses, sensor files; all read-only from stock partitions), audio-up + UCM
-  + WirePlumber, BT address service, sensord (auto-rotate, auto-brightness),
-  camera tuning, GPU udev rules (native display only), suspend disabled.
-- Still to do: everything above needs confirming on hardware; native display
-  test; shutdown hang culprit (9006 logs it); S Pen -ENXIO; s2idle.
+Reference for the bring-up: the S7+ project's `rootfs/overlay/` (clone
+https://github.com/JeyKul/gts7xl-mainline; MIT) and Samsung's tree mirrored at
+github.com/miraclestars/android_kernel_samsung_sm8250
+(`arch/arm64/boot/dts/samsung/gts7l/`, `techpack/display/msm/samsung/NT36523_PPA957DB1/`).
 
 ## Gotchas learned on hardware
 
@@ -159,3 +140,13 @@ adsp/cdsp/slpi/venus/zap.
   USB power is connected. Delay the poweroff and unplug.
 - `build.sh` needs an absolute work dir (fixed); a relative one rebuilt
   everything.
+- The kernel's initramfs list splits file names at spaces: overlay paths must
+  have none (tested). The UCM profile therefore lives in
+  `conf.d/sm8250/sm8250.conf`, gated on the card name.
+- One failing device in a UCM verb makes PipeWire drop the whole profile.
+  `spa-acp-tool -c 0 -vv info` (in the report) shows which PCM fails.
+- The 11-inch panel scans in portrait (S7+: landscape), so sensor and camera
+  rotations from the S7+ need a quarter turn.
+- On the PC's USB port the charger input flaps online/offline about once a
+  second; never report every CHGIN interrupt (9017).
+
