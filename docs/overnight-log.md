@@ -3,6 +3,8 @@
 ## Summary (kept up to date)
 
 ### Works now (confirmed on the tablet)
+- **Idle CPU (11:19):** 98.9% idle on the login screen (was ~92% with upowerd+udev at ~40% of a
+  core): patch 9017 stops reporting every charger-input interrupt as a change.
 - **Kernel-only update fully without buttons (10:46):** Fedora restarts itself into Download Mode.
 - **Native display (10:47):** MDSS drives the NT36523 over both DSI links, backlight device
   `ae94000.dsi.0` (0-382), GNOME composited on the Adreno (`GPU /dev/dri/card1 selected
@@ -69,6 +71,9 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
 - Docs (CLAUDE.md, bring-up.md) once results are in.
 
 ### Needs me (exact actions, in order)
+- **Cameras:** open the Camera app (Snapshot) and switch between cameras: do you get a picture
+  from the rear and the front camera? (No `cam`/GStreamer libcamera tools on Fedora to check it
+  myself.)
 - **Log in and check (since 10:55):** brightness slider and keys; sound from the speakers (and
   that Settings → Sound shows "Speakers" as the output); auto-rotate in all four directions; the
   artifacts on switches and when maximising; typing stutter. Then I make the native display the
@@ -236,4 +241,8 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
   `conf.d/sm8250/sm8250.conf` gated on the card name (+ test). GNOME brightness failed on the
   EDID-less panel (null vendor/product/serial) -> patch 9016 adds an EDID (edid-decode PASS).
 - 10:53 Update installed; both errors gone.
+- 11:12 Idle load 3.6 on the login screen: upowerd + udev ~40% of a core. Cause: CHGIN interrupt
+  ~4.6/s on the PC's USB port, each a power_supply uevent, UPower re-reading over I2C (i2c-0 at
+  ~2000 interrupts/s). Patch 9017 (online changes at once, else at most every 10 s).
+- 11:16 Update installed; 98.9% idle at 11:19. Camera check: no capture tools on Fedora.
 
