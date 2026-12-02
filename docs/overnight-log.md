@@ -48,6 +48,11 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
 - Docs (CLAUDE.md, bring-up.md) once results are in.
 
 ### Needs me (exact actions, in order)
+- **Commits stopped at 02:36: GPG wants your passphrase.** This repo signs commits
+  (`commit.gpgsign = true`) and the agent's cached passphrase expired; I didn't turn signing
+  off. Everything up to 830d277 is pushed. Later changes wait in the working tree. To unblock:
+  run `echo test | gpg --clearsign >/dev/null` in a terminal once and enter the passphrase.
+  Then I can commit and push the rest.
 - **The tablet is stuck in a fastboot screen since 01:32** (USB shows `18d1:d00d Google Android`,
   serial R52R70AZS4T; it doesn't answer fastboot commands). Nothing was written to it.
   Best way out, with the USB cable plugged into the PC:
@@ -141,3 +146,6 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
   `idn 31 ... err -22` is dCurWriteBoosterBufferSize (0x1f), read at every runtime suspend;
   9013 stops after the first rejection.
 
+- 02:36 Tablet still in fastboot. CI `kernel-latest` is current (built from b29ae29, 9013; later commits are docs only). Local package `build/kernel/s7buntu-kernel-mainline.tar.xz` (02:08) matches it.
+- 02:42 Still waiting: tablet in fastboot, GPG passphrase not cached (commits on hold).
+- 03:12 Still waiting (tablet in fastboot, GPG passphrase not cached).
