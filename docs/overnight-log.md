@@ -210,3 +210,5 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
   tablet's own zap; the retry at 58 s logged no error, so from now on it should load at boot
   (to confirm). GNOME stays on software rendering until the native display: mutter wants the
   GPU that drives the screen (msm here is render-only next to simpledrm).
+- 10:12 CI built `kernel-latest` from d881349 (all fixes so far): fresh installs from the app get
+  them. Still waiting for Download Mode for this tablet.
