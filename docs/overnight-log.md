@@ -7,8 +7,9 @@
   (`card2-DSI-1 enabled=disabled`), no DSI/panel errors. Waking it: to confirm with the owner.
 - **Hardware video (11:49):** iris encoder/decoder: 30 frames 720p through `v4l2h264enc !
   v4l2h264dec` (GStreamer, exit 0); H.264/H.265/VP9 decoders offered to GStreamer.
-- **Idle CPU (11:19):** 98.9% idle on the login screen (was ~92% with upowerd+udev at ~40% of a
-  core): patch 9017 stops reporting every charger-input interrupt as a change.
+- **Idle CPU (12:51):** 98.7% idle, load 0.39, one charger uevent per 10 s, i2c-0 ~118 IRQ/s
+  (was upowerd+udev ~40% of a core and ~2000 IRQ/s): patch 9017 debounces the charger's reports
+  (on the PC's USB port its input flips online/offline about once a second).
 - **Kernel-only update fully without buttons (10:46):** Fedora restarts itself into Download Mode.
 - **Native display (10:47):** MDSS drives the NT36523 over both DSI links, backlight device
   `ae94000.dsi.0` (0-382), GNOME composited on the Adreno (`GPU /dev/dri/card1 selected
@@ -251,3 +252,7 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
 - 11:16 Update installed; 98.9% idle at 11:19. Camera check: no capture tools on Fedora.
 - 11:46 Update with codec check (still no login); 11:49 hardware encode/decode round trip works.
 - 12:12 Still no login since 10:55 (waiting on the checks in Needs me). Screen off confirmed.
+- 12:42 Idle check after an hour: upowerd+udev back to ~11% — the charger's online state itself
+  flips ~1/s on the PC port, which the first 9017 reported every time. Reworked: one check 2 s
+  after an interrupt. 12:51: load 0.39, 1 uevent/10 s. Still no login (Needs me).
+
