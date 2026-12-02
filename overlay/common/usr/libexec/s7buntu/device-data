@@ -309,8 +309,26 @@ def sensors(a):
     return "board revision %s, %d vendor files, %s" % (rev, n, note)
 
 
+def audio_paths(a):
+    """The stock audio routing (mixer_paths*.xml, audio_platform_info*.xml) from
+    vendor, for reference: which microphone inputs Samsung uses on this tablet."""
+    out = a.audio
+    if os.path.isdir(out) and os.listdir(out):
+        return "present"
+    n = 0
+    with Vendor() as m:
+        for f in sorted(os.listdir(m + "/etc")):
+            if f.endswith(".xml") and f.startswith(("mixer_paths", "audio_platform_info")):
+                copy(m + "/etc/" + f, out + "/" + f)
+                n += 1
+    if not n:
+        raise RuntimeError("no mixer_paths*.xml in vendor/etc")
+    return "%d files" % n
+
+
 STEPS = {"amp-firmware": amp_firmware, "calibration": calibration,
-         "bt-address": bt_address, "wifi-address": wifi_address, "sensors": sensors}
+         "bt-address": bt_address, "wifi-address": wifi_address, "sensors": sensors,
+         "audio-paths": audio_paths}
 
 
 def main(argv=None):
@@ -319,6 +337,7 @@ def main(argv=None):
     p.add_argument("--etc", default="/etc/s7buntu")
     p.add_argument("--nm", default="/etc/NetworkManager/conf.d")
     p.add_argument("--sensord", default="/var/lib/s7buntu/sensord")
+    p.add_argument("--audio", default="/var/lib/s7buntu/vendor-audio")
     p.add_argument("steps", nargs="*", help=", ".join(STEPS))
     a = p.parse_args(argv)
     a.steps = a.steps or list(STEPS)

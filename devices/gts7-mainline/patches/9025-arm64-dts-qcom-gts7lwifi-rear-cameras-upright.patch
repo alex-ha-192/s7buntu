@@ -1,0 +1,44 @@
+From d17c19c328e5349c6c2a47c7f83e3b556498a57f Mon Sep 17 00:00:00 2001
+From: s7buntu <s7buntu@localhost>
+Date: Wed, 2 Dec 2026 15:18:50 +0000
+Subject: [PATCH] arm64: dts: qcom: gts7lwifi: rear cameras upright
+
+Owner, SM-T870: front upright at 0, rear upside down at 180; rear and
+ultrawide to 0.
+---
+ arch/arm64/boot/dts/qcom/sm8250-samsung-gts7lwifi.dts | 10 +++++-----
+ 1 file changed, 5 insertions(+), 5 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7lwifi.dts b/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7lwifi.dts
+index dfd1f53aa..13252864e 100644
+--- a/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7lwifi.dts
++++ b/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7lwifi.dts
+@@ -195,13 +195,13 @@ pen@56 {
+ 
+ /*
+  * Cameras: the Tab S7+ values are relative to its landscape-scanned panel;
+- * this panel scans in portrait and is turned to landscape by its orientation
+- * property, so every camera needs a quarter turn more (owner, SM-T870: the
+- * picture was a quarter turn anticlockwise in the camera app).
++ * this panel scans in portrait, so the values differ. Checked by the owner on
++ * an SM-T870 in the camera app: front upright at 0, rear upright at 0 (180
++ * showed it upside down); the ultrawide sits beside the rear camera.
+  */
+ &cci0_i2c0 {
+ 	camera@2d {	/* rear, s5k3m5 */
+-		rotation = <180>;
++		rotation = <0>;
+ 	};
+ };
+ 
+@@ -213,6 +213,6 @@ camera@2d {	/* front, s5k4ha */
+ 
+ &cci1_i2c0 {
+ 	camera@10 {	/* rear ultrawide, s5k5e9 */
+-		rotation = <180>;
++		rotation = <0>;
+ 	};
+ };
+-- 
+2.56.1
+

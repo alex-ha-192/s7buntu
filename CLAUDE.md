@@ -73,7 +73,7 @@ watched, never a long unattended run. Brightness depends on this.
 ## Build and test
 
 ```sh
-python3 -m pytest -q tests                          # 64 tests (7 skipped without qemu)
+python3 -m pytest -q tests                          # 65 tests (7 skipped without qemu)
 devices/gts7-mainline/build.sh build/kernel          # kernel package; incremental after the first build
 packaging/build-appimage.sh                          # build/S7-buntu-0.1.0-x86_64.AppImage
 ./build/S7-buntu-0.1.0-x86_64.AppImage install --test-boot --kernel-package build/kernel/s7buntu-kernel-mainline.tar.xz

@@ -120,3 +120,22 @@ def test_single_piece_vendor_uses_a_read_only_loop(tmp_path, monkeypatch):
     assert "--read-only" in calls[0] and str(8192 * 512) in calls[0]
     assert calls[1][:5] == ("mount", "-o", "ro", "-t", "erofs")
     assert calls[-1] == ("losetup", "--detach", "/dev/loop7")
+
+
+def test_audio_paths_copies_the_stock_mixer_paths(tmp_path, monkeypatch):
+    """The stock routing files are copied once from vendor (mounted read-only)."""
+    import contextlib
+    import types
+    dd = _load()
+    vendor = tmp_path / "vendor"
+    (vendor / "etc").mkdir(parents=True)
+    (vendor / "etc/mixer_paths_gts7l.xml").write_text("<mixer/>")
+    (vendor / "etc/audio_platform_info.xml").write_text("<info/>")
+    (vendor / "etc/other.xml").write_text("x")
+    monkeypatch.setattr(dd, "Vendor", lambda: contextlib.nullcontext(str(vendor)))
+    a = types.SimpleNamespace(audio=str(tmp_path / "out"))
+    assert dd.audio_paths(a) == "2 files"
+    assert sorted(p.name for p in (tmp_path / "out").iterdir()) == [
+        "audio_platform_info.xml", "mixer_paths_gts7l.xml"]
+    assert dd.audio_paths(a) == "present"
+    assert "audio-paths" in dd.STEPS
