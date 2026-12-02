@@ -1,0 +1,15 @@
+# S7-buntu: with the native display (MDSS), GNOME renders on the Adreno GPU and
+# scans out on the panel's own DRM card. The GPU and the display are separate
+# cards (msm.separate_gpu_kms=1) whose numbers can change.
+# From the Galaxy Tab S7+ mainline project (61-mutter-primary-gpu.rules,
+# 62-gts7xl-panel-card.rules), https://github.com/JeyKul/gts7xl-mainline,
+# Copyright (c) 2026 JeyKul (MIT License).
+# Only with the native-display device tree: on the bootloader framebuffer
+# (simpledrm) the GPU card has no outputs and must not become mutter's primary.
+ACTION!="add|change", GOTO="s7buntu_gpu_end"
+SUBSYSTEM!="drm", GOTO="s7buntu_gpu_end"
+KERNEL!="card[0-9]*", GOTO="s7buntu_gpu_end"
+PROGRAM!="/usr/bin/grep -q 'native display' /proc/device-tree/model", GOTO="s7buntu_gpu_end"
+DRIVERS=="adreno|msm", TAG+="mutter-device-preferred-primary"
+DRIVERS=="msm_dpu", SYMLINK+="dri/panel"
+LABEL="s7buntu_gpu_end"

@@ -1,0 +1,51 @@
+From df8b51b72d0c241cdf3f82be742d2a64d151e65b Mon Sep 17 00:00:00 2001
+From: s7buntu <s7buntu@localhost>
+Date: Wed, 2 Dec 2026 01:55:07 +0000
+Subject: [PATCH] drm/panel: nt36523: never black at the lowest brightness on
+ the Tab S7
+
+Samsung's PWM table for the CSOT panel sends 0 only when the screen is
+off; its lowest level is 3 (4 cd/m2). Add a per-panel minimum that
+applies unless the backlight is blanked, and set it to 3 for the
+gts7l entry, so brightness 0 in a desktop slider stays readable.
+---
+ drivers/gpu/drm/panel/panel-novatek-nt36523.c | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/drivers/gpu/drm/panel/panel-novatek-nt36523.c b/drivers/gpu/drm/panel/panel-novatek-nt36523.c
+index 8dab5b0e0..fa6cd611b 100644
+--- a/drivers/gpu/drm/panel/panel-novatek-nt36523.c
++++ b/drivers/gpu/drm/panel/panel-novatek-nt36523.c
+@@ -54,6 +54,8 @@ struct panel_desc {
+ 	/* DCS backlight range; 0 means the 12-bit default */
+ 	u16 max_brightness;
+ 	u16 default_brightness;
++	/* Lowest value sent unless the backlight is blanked (0 is black) */
++	u16 min_brightness;
+ };
+ 
+ static inline struct panel_info *to_panel_info(struct drm_panel *panel)
+@@ -1387,8 +1389,10 @@ static const struct panel_desc gts7l_csot_desc = {
+ 	.is_dual_dsi = true,
+ 	.has_dcs_backlight = true,
+ 	/* 9-bit PWM: 382 is 500 cd/m2, the vendor's normal maximum */
++	/* Samsung's PWM table: 3 = 4 cd/m2, 133 = 190, 382 = 500 (462 = outdoor 600) */
+ 	.max_brightness = 382,
+ 	.default_brightness = 133,
++	.min_brightness = 3,
+ };
+ 
+ static const struct panel_desc j606f_boe_desc = {
+@@ -1532,6 +1536,9 @@ static int nt36523_bl_update_status(struct backlight_device *bl)
+ 	u16 brightness = backlight_get_brightness(bl);
+ 	int i, ret;
+ 
++	if (!backlight_is_blank(bl) && brightness < pinfo->desc->min_brightness)
++		brightness = pinfo->desc->min_brightness;
++
+ 	/* Dual-DSI panels get the value on both links, as the vendor does */
+ 	for (i = 0; i < DSI_NUM_MIN + pinfo->desc->is_dual_dsi; i++) {
+ 		struct mipi_dsi_device *dsi = pinfo->dsi[i];
+-- 
+2.56.1
+

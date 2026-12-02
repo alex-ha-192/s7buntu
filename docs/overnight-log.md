@@ -15,6 +15,14 @@
 - Audio bring-up port (ordered DSP/card start, UCM profile, PipeWire/WirePlumber config),
   speaker firmware + calibration + BT/Wi-Fi address from the stock partitions (`device-data`).
 - Suspend switched off (systemd, logind, GNOME defaults) until it works.
+- S Pen (9010): range read from the digitizer, 11-inch size 237x148 mm and the axis transform
+  from Samsung's tree for this tablet (`wacom,invert = <1 0 1>`); if the digitizer stays silent
+  the log now says whether it sits in its firmware-update mode (address 0x09).
+- Boot splash upright (9011 + `plymouth.use-simpledrm`); console quieter once the system runs.
+- Native display (still opt-in, never booted): timings, reset sequence and brightness range
+  re-checked against Samsung's panel tree, all match. Brightness never fully black (9012:
+  lowest level 3 = 4 cd/m2 unless the screen is blanked). GNOME GPU/panel udev rules added,
+  active only with the native-display device tree.
 
 ### Left to do, and why
 - Everything in the overnight list; in progress.
@@ -86,3 +94,14 @@
     `sd 0:0:0:0: [sda] Synchronizing SCSI cache`, i.e. in device_shutdown(). Patch 9006
     forces the restart after 20 s and logs the stuck device.
   - The ramoops text has random bit flips (ECC off); readable enough.
+
+- 01:50-02:05 (tablet still in fastboot) S Pen: Samsung's tree for the 11-inch (LineageOS mirror,
+  `input_gts7l_common.dtsi`) has the same chip (W9021), bus, IRQ 136, PDCT 7, FWE 6 and supply
+  GPIO 26 as our DT, so the -ENXIO isn't wiring. Leads for the tablet: `i2cdetect -y 17`
+  (0x56 vs 0x09), FWE level, longer power-up delay (the driver now retries the query for ~1 s).
+- PCIe: the host deferred 7-11 times per boot, then the link came up (Gen 2 x1) and QCA6390
+  enumerated. No endless retry loop in these journals; the idle CPU load is most likely
+  gnome-shell drawing with llvmpipe on simpledrm.
+- Native display, Samsung `dsi_panel_NT36523_PPA957DB1_wqxga_video.dtsi`: 800x2560 per link,
+  h 84/2/30, v 26/1/7, 120 Hz, C-PHY 3 trios, reset 0/12 1/12 0/12 1/12 ms. Our driver: same.
+
