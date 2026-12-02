@@ -20,6 +20,9 @@
  *                                         installs the kernel modules into the new system
  *   host -> "LOG\n"                        <- text, connection closes
  *   host -> "REBOOT\n"                     <- {"ok":true}, then reboot
+ *   host -> "REBOOT download\n"            <- {"ok":true}, then restart into Download Mode
+ *           (reboot(2) RESTART2 "download": the PON and IMEM reboot-mode drivers
+ *           pass Samsung's download request; "bootloader" would be fastboot)
  *
  * Targets are partition names (GPT partlabel), e.g. "userdata".
  */
@@ -38,7 +41,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <linux/reboot.h>
 #include <sys/reboot.h>
+#include <sys/syscall.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/statfs.h>
@@ -340,7 +345,8 @@ static int zero_range(int fd, uint64_t off, uint64_t len, uint8_t *zbuf)
 
 static void cmd_hello(int c)
 {
-	char model[128] = "unknown", rel[128] = "unknown", path[256];
+	char model[128] = "unknown", rel[128] = "unknown", path[256], installed[32] = "",
+	     version[64] = "";
 	int64_t cap = -1;
 	FILE *f = fopen("/proc/device-tree/model", "r");
 	int fd;
@@ -365,8 +371,29 @@ static void cmd_hello(int c)
 			close(fd);
 		}
 	}
+	/* Distribution on userdata, probed read-only by /init (S7TOOL_INSTALLED in tests) */
+	f = fopen(getenv("S7TOOL_INSTALLED") ? getenv("S7TOOL_INSTALLED") : "/run/s7buntu/installed", "r");
+	if (f) {
+		if (!fgets(installed, sizeof(installed), f))
+			installed[0] = 0;
+		fclose(f);
+		for (char *p = installed; *p; p++)
+			if (!((*p >= 'a' && *p <= 'z') || (*p >= '0' && *p <= '9') || *p == '-')) {
+				*p = 0;
+				break;
+			}
+	}
+	/* Build of this initramfs, to tell whether it matches a kernel package */
+	f = fopen("/s7/VERSION", "r");
+	if (f) {
+		if (!fgets(version, sizeof(version), f))
+			version[0] = 0;
+		fclose(f);
+		version[strcspn(version, "\"\\\n")] = 0;
+	}
 	reply(c, "{\"ok\":true,\"proto\":%d,\"model\":\"%s\",\"kernel\":\"%s\","
-		 "\"userdata\":%" PRId64 "}", PROTO_VERSION, model, rel, cap);
+		 "\"userdata\":%" PRId64 ",\"installed\":\"%s\",\"version\":\"%s\"}",
+		 PROTO_VERSION, model, rel, cap, installed, version);
 }
 
 static void cmd_write(int c, const char *target, uint64_t size)
@@ -647,12 +674,24 @@ static int serve(int port)
 			} else if (!strcmp(cmd, "LOG")) {
 				cmd_log(c);
 			} else if (!strcmp(cmd, "REBOOT")) {
+				/* Only these restart reasons; anything else is refused */
+				if (*target && strcmp(target, "download")) {
+					errno = EINVAL;
+					reply_err(c, "unknown reboot target");
+					close(c);
+					continue;
+				}
 				reply(c, "{\"ok\":true}");
 				close(c);
 				sync();
-				if (getenv("S7TOOL_TARGET_DIR"))
+				if (getenv("S7TOOL_TARGET_DIR")) {
+					logmsg("s7tool: reboot%s%s\n", *target ? " " : "", target);
 					return 0; /* test mode: just stop */
+				}
 				sleep(1);
+				if (*target)
+					syscall(SYS_reboot, LINUX_REBOOT_MAGIC1, LINUX_REBOOT_MAGIC2,
+						LINUX_REBOOT_CMD_RESTART2, target);
 				reboot(RB_AUTOBOOT);
 				return 1;
 			} else {

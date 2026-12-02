@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
-from . import __version__, catalog, fetch, flasher, pipeline
+from . import __version__, catalog, fetch, flasher, pipeline, tablet
 
 ACCENT = "#7c3aed"
 STYLE = f"""
@@ -361,18 +361,39 @@ class Worker(pipeline.Reporter):
     def cancelled(self):
         return self.cancel.is_set()
 
+    def ensure_download_mode(self, why: str = "", link_timeout: float = 5) -> None:
+        """Over USB when the tablet answers there; otherwise ask for the buttons.
+        Either way the owner confirms with the Flash button before anything is written."""
+        self.stage("flash", why or "Put the tablet in Download Mode")
+        self.go_flash.clear()
+        if not flasher.find_download_mode() and tablet.enter_download_mode(
+                self.log, self.cancelled, link_timeout=link_timeout):
+            self.automatic = True
+        self.b.need_download_mode.emit()
+        while not self.go_flash.wait(0.5):
+            if self.cancelled():
+                raise InterruptedError("cancelled")
+
+    def reenter(self) -> bool:
+        return tablet.enter_download_mode(self.log, self.cancelled, link_timeout=300, mode_timeout=120)
+
     def run(self):
+        self.automatic = False
         try:
             pkg = pipeline.get_kernel_package(self.plan, self)
             self.log(f"kernel {pkg.manifest.get('kernel_release')} ({pkg.manifest.get('s7buntu_version')})")
+            if self.plan.kernel_only:
+                family = pipeline.kernel_only_update(
+                    self.plan, pkg, self,
+                    ensure_download_mode=lambda why: self.ensure_download_mode(why, link_timeout=300),
+                    reenter=self.reenter, pit_cache=fetch.cache_dir())
+                self.b.finished.emit(True, f"kernel updated: {family}")
+                return
             images = pipeline.build_boot_images(self.plan, pkg, self)
             root = None if self.plan.test_boot else pipeline.prepare_root(self.plan, self)
-            self.stage("flash", "Put the tablet in Download Mode")
-            self.b.need_download_mode.emit()
-            while not self.go_flash.wait(0.5):
-                if self.cancelled():
-                    raise InterruptedError("cancelled")
-            pipeline.flash_boot(images, self)
+            self.ensure_download_mode()
+            pipeline.flash_boot(images, self, reenter=self.reenter if self.automatic else None,
+                                pit_cache=fetch.cache_dir())
             if self.plan.test_boot:
                 hello = pipeline.test_boot(self)
                 self.b.finished.emit(True, f"test boot passed: {hello.get('model')}, "
@@ -414,6 +435,13 @@ class SettingsDialog(QDialog):
                                    "without erasing or installing anything")
         self.test_boot.setChecked(settings.value("test_boot", False, type=bool))
         form.addRow("Bring-up:", self.test_boot)
+        self.kernel_only = QCheckBox("Update kernel only (keep the installed system):\n"
+                                     "new kernel and modules, nothing else on the tablet changes")
+        self.kernel_only.setChecked(settings.value("kernel_only", False, type=bool))
+        form.addRow("Update:", self.kernel_only)
+        # One or the other
+        self.test_boot.toggled.connect(lambda on: on and self.kernel_only.setChecked(False))
+        self.kernel_only.toggled.connect(lambda on: on and self.test_boot.setChecked(False))
         self.cmdline = QLineEdit(settings.value("extra_cmdline", ""))
         self.cmdline.setPlaceholderText("e.g. s7.shell for a debug shell")
         form.addRow("Extra kernel options:", self.cmdline)
@@ -436,6 +464,7 @@ class SettingsDialog(QDialog):
         self.s.setValue("extra_cmdline", self.cmdline.text().strip())
         self.s.setValue("native_display", self.native.isChecked())
         self.s.setValue("test_boot", self.test_boot.isChecked())
+        self.s.setValue("kernel_only", self.kernel_only.isChecked())
         self.accept()
 
 
@@ -572,9 +601,11 @@ class MainWindow(QMainWindow):
                              extra_cmdline=self.settings.value("extra_cmdline", ""),
                              display="native-display" if self.settings.value(
                                  "native_display", False, type=bool) else "framebuffer",
-                             test_boot=self.settings.value("test_boot", False, type=bool))
+                             test_boot=self.settings.value("test_boot", False, type=bool),
+                             kernel_only=self.settings.value("kernel_only", False, type=bool))
         ip = self.p_install
-        ip.headline.setText(f"Installing {plan.distro.name} on your {plan.device.name}")
+        ip.headline.setText(f"Updating the kernel on your {plan.device.name}" if plan.kernel_only else
+                            f"Installing {plan.distro.name} on your {plan.device.name}")
         ip.log.clear()
         b = Bridge()
         b.stage.connect(self.on_stage)
@@ -608,6 +639,10 @@ class MainWindow(QMainWindow):
 
     def on_need_download_mode(self):
         ip = self.p_install
+        if flasher.find_download_mode():
+            ip.action.hide()
+            self.usb_timer.start(1000)
+            return
         ip.action.setText(
             "<b>Put the tablet in Download Mode:</b> power it off, then hold <b>Volume Up + Volume Down</b> "
             "while plugging in the USB cable. When the warning screen appears, press <b>Volume Up</b> "
@@ -642,7 +677,12 @@ class MainWindow(QMainWindow):
         ip.flash_btn.show()
 
     def start_flash(self):
-        if self.worker and self.worker.plan.test_boot:
+        if self.worker and self.worker.plan.kernel_only:
+            title, text = ("Update the kernel?",
+                           "This replaces the tablet's boot partitions with the new S7-buntu kernel and "
+                           "adds its modules to the installed system. Your files and settings are "
+                           "kept.\n\nContinue?")
+        elif self.worker and self.worker.plan.test_boot:
             title, text = ("Replace the boot partitions?",
                            "This replaces Android's boot partitions with the S7-buntu test kernel. "
                            "Your data is not touched, but Android won't start again until you "
@@ -663,7 +703,12 @@ class MainWindow(QMainWindow):
         self.usb_timer.stop()
         self.worker = None
         self.p_install.flash_btn.hide()
-        if ok and msg.startswith("test boot passed"):
+        if ok and msg.startswith("kernel updated"):
+            self.p_install.complete()
+            self.p_done.msg.setText(f"<b>Kernel updated.</b> The installed system ({msg[16:]}) is "
+                                    "starting with it now. Your files and settings were kept.")
+            self.go(5)
+        elif ok and msg.startswith("test boot passed"):
             self.p_install.complete()
             self.p_done.msg.setText(f"<b>Test boot passed.</b> The tablet runs the S7-buntu kernel and "
                                     f"answers over USB ({msg[18:]}). Nothing else was changed. Turn off "

@@ -83,6 +83,8 @@ $CC -static -O2 -Wall -o "$I"/bin/s7tool "$TOP"/installer/s7tool.c
 $CC -static -O2 -o "$I"/bin/usbroute "$TOP"/installer/usbroute.c
 ${CROSS_COMPILE}strip "$I"/bin/s7tool "$I"/bin/usbroute
 cp -a "$TOP"/overlay "$I"/s7/overlay
+# The installed system sets up the same USB link (s7buntu-usb-net)
+install -m755 "$I"/bin/usbroute "$I"/s7/overlay/common/usr/libexec/s7buntu/usbroute
 VERSION=$(git -C "$TOP" describe --always --dirty 2>/dev/null || date +%Y%m%d%H%M)
 echo "$VERSION" > "$I"/s7/VERSION
 # Built into the kernel: the Samsung bootloader gets an empty ramdisk

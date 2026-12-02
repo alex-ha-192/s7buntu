@@ -6,7 +6,7 @@ import sys
 import tarfile
 from pathlib import Path
 
-from . import __version__, catalog, flasher, pipeline
+from . import __version__, catalog, fetch, flasher, pipeline, tablet
 from .installer_client import Installer
 
 
@@ -47,6 +47,7 @@ def _plan(cat, a) -> pipeline.Plan:
                          github_repo=a.github_repo or "", extra_cmdline=a.cmdline or "",
                          display="native-display" if a.native_display else "framebuffer",
                          test_boot=getattr(a, "test_boot", False),
+                         kernel_only=getattr(a, "kernel_only", False),
                          **({"workdir": Path(a.workdir)} if a.workdir else {}))
 
 
@@ -56,6 +57,35 @@ def write_odin_tar(images: dict[str, Path], out: Path) -> None:
     with tarfile.open(out, "w", format=tarfile.USTAR_FORMAT) as t:
         for part, path in images.items():
             t.add(path, arcname=names.get(part, path.name))
+
+
+MANUAL_DOWNLOAD_MODE = ("Put the tablet in Download Mode: power off, hold Volume Up + Volume Down and "
+                        "plug in the cable, then press Volume Up to continue.")
+
+
+class DownloadMode:
+    """Gets the tablet into Download Mode: over USB when it answers there
+    (installer or installed system), otherwise by asking for the buttons."""
+
+    def __init__(self, rep: "TextReporter"):
+        self.rep = rep
+        self.automatic = False     # reached over USB: it can be sent back the same way
+
+    def ensure(self, why: str = "", link_timeout: float = 5) -> None:
+        import time
+        if why:
+            self.rep.stage("flash", why)
+        if flasher.find_download_mode():
+            return
+        if tablet.enter_download_mode(self.rep.log, link_timeout=link_timeout):
+            self.automatic = True
+            return
+        print("\n" + MANUAL_DOWNLOAD_MODE)
+        while not flasher.find_download_mode():
+            time.sleep(1)
+
+    def reenter(self) -> bool:
+        return tablet.enter_download_mode(self.rep.log, link_timeout=300, mode_timeout=120)
 
 
 def main(argv=None):
@@ -87,6 +117,16 @@ def main(argv=None):
     i.add_argument("--test-boot", action="store_true",
                    help="flash the boot partitions and check the kernel answers over USB; "
                         "do not touch userdata")
+    i.add_argument("--kernel-only", action="store_true",
+                   help="update the kernel and its modules, keep the installed system "
+                        "(the distribution is read from the tablet)")
+    sub.add_parser("reboot-download",
+                   help="restart a tablet that answers over USB (installer or installed system) "
+                        "into Download Mode")
+    rp = sub.add_parser("report", help="read-only report from the installed system over USB")
+    rp.add_argument("what", nargs="?", default="report", choices=["report", "journal", "journal-prev"])
+    rp.add_argument("-o", "--output", help="write to this file instead of the terminal")
+    rp.add_argument("--host", default="172.16.42.1")
     l = sub.add_parser("installer-log", help="print the on-tablet installer log")
     l.add_argument("--host", default="172.16.42.1")
     a = p.parse_args(argv)
@@ -105,13 +145,36 @@ def main(argv=None):
         dev = flasher.find_download_mode()
         print("Download Mode:", f"yes ({dev.product or 'Samsung'}{'' if dev.writable else ', no permission'})"
               if dev else "no")
-        try:
-            print("Installer:", Installer(timeout=2).hello())
-        except Exception:
-            print("Installer: no")
+        link = tablet.probe()
+        print("USB link:", f"{link.mode} {link.hello}" if link else "no answer at 172.16.42.1")
         return 0
     if a.cmd == "installer-log":
         print(Installer(a.host).log())
+        return 0
+    if a.cmd == "reboot-download":
+        if flasher.find_download_mode():
+            print("The tablet is already in Download Mode.")
+            return 0
+        if tablet.enter_download_mode(print, link_timeout=10):
+            print("The tablet is in Download Mode.")
+            return 0
+        print("The tablet doesn't answer over USB (installer or S7-buntu system), or didn't reach "
+              "Download Mode.\n" + MANUAL_DOWNLOAD_MODE, file=sys.stderr)
+        return 1
+    if a.cmd == "report":
+        link = tablet.SystemLink(a.host)
+        try:
+            text = {"report": link.report, "journal": link.journal,
+                    "journal-prev": lambda: link.journal(previous=True)}[a.what]()
+        except OSError as e:
+            print(f"The installed system doesn't answer at {a.host}:{tablet.SYSTEM_PORT} ({e}).",
+                  file=sys.stderr)
+            return 1
+        if a.output:
+            Path(a.output).write_text(text)
+            print(f"{a.output}: {len(text)} bytes")
+        else:
+            sys.stdout.write(text)
         return 0
 
     plan = _plan(cat, a)
@@ -131,20 +194,28 @@ def main(argv=None):
         elif a.cmd == "prepare-root":
             root = pipeline.prepare_root(plan, rep)
             print(f"{root.path} ({root.fs}, {root.size >> 20} MiB, sha256 {root.sha256})")
+        elif a.cmd == "install" and plan.kernel_only:
+            pkg = pipeline.get_kernel_package(plan, rep)
+            if not a.yes and input("Update the tablet's kernel and modules, keeping the installed "
+                                   "system? [y/N] ").lower() != "y":
+                return 1
+            dm = DownloadMode(rep)
+            family = pipeline.kernel_only_update(
+                plan, pkg, rep, ensure_download_mode=lambda why: dm.ensure(why, link_timeout=300),
+                reenter=dm.reenter, pit_cache=fetch.cache_dir())
+            print(f"\nKernel updated; the installed {family} system is starting.")
         elif a.cmd == "install":
             pkg = pipeline.get_kernel_package(plan, rep)
             images = pipeline.build_boot_images(plan, pkg, rep)
             root = None if plan.test_boot else pipeline.prepare_root(plan, rep)
-            print("\nPut the tablet in Download Mode: power off, hold Volume Up + Volume Down and plug in "
-                  "the cable, then press Volume Up to continue.")
-            import time
-            while not flasher.find_download_mode():
-                time.sleep(1)
+            dm = DownloadMode(rep)
+            dm.ensure()
             question = ("Tablet found. Replace its boot partitions with the test kernel? [y/N] "
                         if plan.test_boot else "Tablet found. Erase it and install? [y/N] ")
             if not a.yes and input(question).lower() != "y":
                 return 1
-            pipeline.flash_boot(images, rep)
+            pipeline.flash_boot(images, rep, reenter=dm.reenter if dm.automatic else None,
+                                pit_cache=fetch.cache_dir())
             if plan.test_boot:
                 hello = pipeline.test_boot(rep)
                 print(f"\nTest boot passed: {hello.get('model')}, kernel {hello.get('kernel')}, "

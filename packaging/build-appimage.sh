@@ -15,7 +15,7 @@ VERSION=$(python3 -c "import sys; sys.path.insert(0, '$TOP/app'); import s7buntu
 # Heimdall (MIT): the Download Mode flasher
 if [ ! -x "$TP/heimdall/build/bin/heimdall" ]; then
 	[ -d "$TP/heimdall" ] || git clone -q --depth 1 https://github.com/amo13/Heimdall "$TP/heimdall"
-	cmake -S "$TP/heimdall" -B "$TP/heimdall/build" -DDISABLE_FRONTEND=ON -DCMAKE_BUILD_TYPE=Release \
+	cmake -S "$TP/heimdall" -B "$TP/heimdall/build" -DDISABLE_FRONTEND=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
 		-DCMAKE_EXE_LINKER_FLAGS="-static-libstdc++ -static-libgcc" >/dev/null
 	cmake --build "$TP/heimdall/build" -j"$(nproc)" >/dev/null
 fi

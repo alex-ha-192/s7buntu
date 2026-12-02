@@ -140,7 +140,13 @@ class Installer:
                 out += chunk
             return out.decode("utf-8", "replace")
 
-    def reboot(self) -> None:
+    def reboot(self, target: str = "") -> None:
+        """Restart the tablet; target "download" restarts into Samsung's Download Mode."""
+        if target not in ("", "download"):
+            raise ValueError(f"unknown reboot target {target!r}")
         with self._conn() as s:
-            s.sendall(b"REBOOT\n")
+            s.sendall(f"REBOOT {target}".strip().encode() + b"\n")
             self._reply(s)
+
+    def reboot_download(self) -> None:
+        self.reboot("download")

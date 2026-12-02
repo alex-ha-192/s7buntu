@@ -54,8 +54,10 @@ find_part() {
 }
 
 # mount_root: mount the system on userdata at /mnt/r. Sets FS and SUBVOL.
+# Fedora keeps /var in its own subvolume: it is mounted at /mnt/r/var too, so
+# the overlay and our state land where the running system will see them.
 mount_root() {
-	SUBVOL=
+	SUBVOL= VARSUB=
 	FS=$(/bin/s7tool fsprobe "$DATA")
 	case "$FS" in
 	btrfs)
@@ -63,8 +65,13 @@ mount_root() {
 		mount -t btrfs -o ro,subvolid=5 "$DATA" /mnt/r || return 1
 		[ -d /mnt/r/root/usr ] && SUBVOL=root
 		[ -d /mnt/r/@/usr ] && SUBVOL=@
+		[ -n "$SUBVOL" ] && [ -d /mnt/r/var/lib ] && VARSUB=var
 		umount /mnt/r
-		mount -t btrfs -o rw,noatime,compress=zstd:1${SUBVOL:+,subvol=$SUBVOL} "$DATA" /mnt/r
+		mount -t btrfs -o rw,noatime,compress=zstd:1${SUBVOL:+,subvol=$SUBVOL} "$DATA" /mnt/r || return 1
+		if [ -n "$VARSUB" ]; then
+			mkdir -p /mnt/r/var
+			mount -t btrfs -o rw,noatime,compress=zstd:1,subvol=$VARSUB "$DATA" /mnt/r/var || VARSUB=
+		fi
 		;;
 	ext4)
 		mount -t ext4 -o rw,noatime "$DATA" /mnt/r
@@ -133,8 +140,30 @@ usb_net() {
 	usb_gadget &
 }
 
+# installed_distro: ID= from the os-release of the system on userdata, read-only
+# (the app keeps that distribution's overlay on a kernel-only update)
+installed_distro() {
+	[ -n "$DATA" ] || return 0
+	mkdir -p /mnt/probe
+	case "$(/bin/s7tool fsprobe "$DATA")" in
+	btrfs) mount -t btrfs -o ro,rescue=nologreplay,subvolid=5 "$DATA" /mnt/probe ;;
+	ext4) mount -t ext4 -o ro,noload "$DATA" /mnt/probe ;;
+	*) return 0 ;;
+	esac 2>/dev/null || return 0
+	for d in /mnt/probe /mnt/probe/root /mnt/probe/@; do
+		[ -f "$d/etc/os-release" ] || [ -L "$d/etc/os-release" ] || continue
+		f=$d/etc/os-release; [ -L "$f" ] && f=$d/usr/lib/os-release
+		sed -n 's/^ID=//p' "$f" | tr -d '"' | tr -cd 'a-z0-9-' > /run/s7buntu/installed
+		cat "$d/var/lib/s7buntu/overlay" 2>/dev/null > /run/s7buntu/installed-overlay
+		break
+	done
+	umount /mnt/probe
+}
+
 installer() {
 	log "Installer mode: connect the tablet to the PC running S7-buntu"
+	installed_distro
+	[ -s /run/s7buntu/installed ] && log "installed system on userdata: $(cat /run/s7buntu/installed)"
 	usb_net
 	# s7tool reboots the tablet when the app is done
 	exec /bin/s7tool serve 7070
@@ -166,6 +195,7 @@ if [ $MODE = finalize ]; then
 		rc=1
 	fi
 	sync
+	[ -n "$VARSUB" ] && umount /mnt/r/var
 	umount /mnt/r
 	exit $rc
 fi
@@ -203,16 +233,21 @@ KREL=$(uname -r)
 if [ "$(cat $S/overlay 2>/dev/null)" != "$VERSION $DISTRO" ]; then
 	cp -a /s7/overlay/common/. /mnt/r/
 	[ -n "$DISTRO" ] && [ -d "/s7/overlay/$DISTRO" ] && cp -a "/s7/overlay/$DISTRO/." /mnt/r/
-	# Enable the units the overlay ships (systemctl is not available here)
-	for u in /s7/overlay/common/etc/systemd/system/*.service "/s7/overlay/$DISTRO"/etc/systemd/system/*.service; do
-		[ -f "$u" ] || continue
-		n=${u##*/}
-		mkdir -p /mnt/r/etc/systemd/system/multi-user.target.wants
-		ln -sf "../$n" "/mnt/r/etc/systemd/system/multi-user.target.wants/$n"
-	done
 	echo "$VERSION $DISTRO" > $S/overlay
 	log "applied device overlay $VERSION ($DISTRO)"
 fi
+# Enable the units the overlay ships, as their [Install] section says
+# (systemctl is not available here). Every boot: Fedora's first boot runs
+# "systemctl preset-all", which removed them before the preset file existed.
+for u in /s7/overlay/common/etc/systemd/system/* "/s7/overlay/$DISTRO"/etc/systemd/system/*; do
+	[ -f "$u" ] || continue
+	n=${u##*/}
+	case "$n" in *@.*) continue ;; esac
+	for t in $(sed -n 's/^WantedBy=//p' "$u"); do
+		mkdir -p "/mnt/r/etc/systemd/system/$t.wants"
+		[ -L "/mnt/r/etc/systemd/system/$t.wants/$n" ] || ln -s "../$n" "/mnt/r/etc/systemd/system/$t.wants/$n"
+	done
+done
 
 # fstab for this layout: the image's own fstab names partitions we did not copy
 UUID=$(blkid "$DATA" | sed -n 's/.* UUID="\([^"]*\)".*/\1/p')
@@ -238,6 +273,7 @@ cp $LOG $S/init.log 2>/dev/null
 for d in /mnt/r/sbin/init /mnt/r/usr/lib/systemd/systemd; do
 	[ -x "$d" ] || continue
 	log "starting $(sed -n 's/^PRETTY_NAME="\(.*\)"/\1/p' /mnt/r/etc/os-release 2>/dev/null)"
+	[ -n "$VARSUB" ] && umount /mnt/r/var
 	umount /sys/fs/pstore /sys/kernel/config /dev/pts 2>/dev/null
 	for m in dev proc sys run; do
 		mkdir -p "/mnt/r/$m" && mount --move "/$m" "/mnt/r/$m"

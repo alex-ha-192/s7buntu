@@ -40,6 +40,7 @@ class UsbDevice:
     pid: int
     path: Path
     product: str
+    serial: str = ""
 
     @property
     def writable(self) -> bool:
@@ -58,7 +59,8 @@ def usb_devices(sysfs: Path = Path("/sys/bus/usb/devices")) -> list[UsbDevice]:
         except (OSError, ValueError):
             continue
         prod = (d / "product").read_text().strip() if (d / "product").exists() else ""
-        out.append(UsbDevice(vid, pid, d, prod))
+        serial = (d / "serial").read_text().strip() if (d / "serial").exists() else ""
+        out.append(UsbDevice(vid, pid, d, prod, serial))
     return out
 
 
@@ -112,12 +114,22 @@ def _run(args: list[str], on_line: Callable[[str], None]) -> int:
     return p.wait()
 
 
-def read_pit(on_line: Callable[[str], None] = lambda s: None) -> dict[str, int]:
-    """Partition name -> size in blocks, from the tablet's PIT; keeps the session open."""
+def read_pit(on_line: Callable[[str], None] = lambda s: None, reboot: bool = False) -> dict[str, int]:
+    """Partition name -> size in blocks, from the tablet's PIT.
+
+    Keeps the session open for a flash in the same Download Mode visit, or with
+    reboot=True ends it and lets the tablet restart (for bootloaders that
+    accept one session per visit, when the app can send it back by itself).
+    """
     lines: list[str] = []
-    rc = _run(["print-pit", "--no-reboot"], lambda s: (lines.append(s), on_line(s)))
+    rc = _run(["print-pit"] + ([] if reboot else ["--no-reboot"]),
+              lambda s: (lines.append(s), on_line(s)))
     if rc != 0:
         raise FlashError("Reading the partition table failed:\n" + "\n".join(lines[-8:]))
+    return parse_pit(lines)
+
+
+def parse_pit(lines: list[str]) -> dict[str, int]:
     parts, name, blocks = {}, None, None
     for line in lines:
         if line.startswith("Partition Name:"):

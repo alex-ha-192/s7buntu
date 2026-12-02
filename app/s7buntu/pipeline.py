@@ -4,12 +4,13 @@ from __future__ import annotations
 import hashlib
 import json
 import tarfile
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
+from typing import Callable
 
 from . import bootimg, diskimage, fetch, flasher
 from .catalog import Device, Distro, Kernel
-from .installer_client import Installer
+from .installer_client import Installer, InstallerError
 
 
 class PipelineError(Exception):
@@ -27,6 +28,8 @@ class Plan:
     extra_cmdline: str = ""
     display: str = "framebuffer"         # or "native-display" (experimental DTB variant)
     test_boot: bool = False              # flash and boot the kernel, leave userdata alone
+    kernel_only: bool = False            # new kernel and modules for the installed system
+    distro_family: str = ""              # overrides distro.family (kernel-only: read from the tablet)
 
 
 class Reporter:
@@ -93,7 +96,8 @@ def build_boot_images(plan: Plan, pkg: KernelPackage, r: Reporter) -> dict[str, 
     kernel = pkg.read(pkg.manifest["image"])
     dtb = pkg.read(dtb_member)
     b = plan.kernel.boot
-    cmdline = " ".join(x for x in (b.get("cmdline", ""), f"s7.distro={plan.distro.family}",
+    family = plan.distro_family or plan.distro.family
+    cmdline = " ".join(x for x in (b.get("cmdline", ""), f"s7.distro={family}",
                                    # test boot: stay in the installer even if a system exists
                                    "s7.install loglevel=7" if plan.test_boot else "",
                                    plan.extra_cmdline) if x)
@@ -186,9 +190,49 @@ def fit_to_pit(images: dict[str, Path], pit: dict[str, int], by_upper: dict[str,
     return out
 
 
-def flash_boot(images: dict[str, Path], r: Reporter) -> None:
+def _pit_cache_path(cache_dir: Path | None, serial: str) -> Path | None:
+    if not cache_dir or not serial or not serial.replace("-", "").isalnum():
+        return None
+    return cache_dir / f"pit-{serial}.json"
+
+
+def flash_boot(images: dict[str, Path], r: Reporter,
+               reenter: Callable[[], bool] | None = None,
+               pit_cache: Path | None = None) -> None:
+    """Flash BOOT/DTBO/VBMETA in Download Mode.
+
+    reenter: sends the tablet back to Download Mode by itself (over its USB
+    network link) and returns True once it is there. This bootloader accepts
+    one Heimdall session per visit; reading the partition table uses one, so
+    with reenter the table is read in its own visit instead of asking the
+    owner for the button combination.
+    pit_cache: directory where the partition table is remembered per tablet
+    (by USB serial), so later updates need only one session.
+    """
     r.stage("flash", "Checking the tablet's partition table")
-    pit = flasher.read_pit(r.log)
+    dev = flasher.find_download_mode()
+    cache = _pit_cache_path(pit_cache, getattr(dev, "serial", "") if dev else "")
+    pit: dict[str, int] | None = None
+    fresh_session = False
+    if cache and cache.exists():
+        try:
+            pit = {str(k): int(v) for k, v in json.loads(cache.read_text()).items()}
+            r.log(f"partition table of this tablet remembered from an earlier run ({cache.name})")
+            fresh_session = True
+        except (ValueError, OSError, AttributeError):
+            pit = None
+    if pit is None:
+        pit = flasher.read_pit(r.log, reboot=reenter is not None)
+        if cache:
+            cache.parent.mkdir(parents=True, exist_ok=True)
+            cache.write_text(json.dumps(pit))
+        if reenter is not None:
+            r.stage("flash", "Sending the tablet back to Download Mode")
+            if not reenter():
+                raise PipelineError("The tablet did not come back to Download Mode by itself. Put it in "
+                                    "Download Mode with the buttons and try again (the partition table "
+                                    "is remembered now, so one visit is enough).")
+            fresh_session = True
     # Use the PIT's own spelling: Heimdall matches partition names exactly
     by_upper = {name.upper(): name for name in pit}
     missing = [p for p in [*images, "USERDATA"] if p.upper() not in by_upper]
@@ -206,8 +250,10 @@ def flash_boot(images: dict[str, Path], r: Reporter) -> None:
         r.progress(idx * 100 + pct, len(names) * 100)
 
     try:
-        flasher.flash(ordered, prog, r.log, resume=True, reboot=True)
+        flasher.flash(ordered, prog, r.log, resume=not fresh_session, reboot=True)
     except flasher.SessionRefused:
+        if fresh_session:
+            raise
         # Some bootloaders accept only one session per Download Mode visit.
         # Nothing was written: restart Download Mode and flash in a new session.
         r.stage("flash", "Restart Download Mode: hold Power + Volume Down until the screen goes "
@@ -262,3 +308,60 @@ def install_root(root: diskimage.RootImage, pkg: KernelPackage, r: Reporter,
         r.log(f"kernel modules for {pkg.manifest.get('kernel_release')} installed")
     r.stage("reboot", "Starting the new system")
     inst.reboot()
+
+
+KNOWN_FAMILIES = ("fedora", "ubuntu")
+
+
+def kernel_only_update(plan: Plan, pkg: KernelPackage, r: Reporter,
+                       ensure_download_mode: Callable[[str], None],
+                       reenter: Callable[[], bool] | None = None,
+                       pit_cache: Path | None = None,
+                       inst: Installer | None = None) -> str:
+    """Put a new kernel and its modules on the tablet, keeping the installed system.
+
+    1. Boot this package's kernel in installer mode (skipped when it is already
+       running there), 2. install the modules into the system on userdata,
+    3. restart into Download Mode and flash the same kernel for normal boot,
+    with the distribution the tablet reports (not the app's selection). The
+    initramfs re-applies its overlay on that boot, since its version changed.
+
+    ensure_download_mode(text): returns once the tablet is in Download Mode
+    (automatically over USB, or by asking the owner). Returns the distribution.
+    """
+    from . import tablet
+    inst = inst or Installer()
+    version = pkg.manifest.get("s7buntu_version", "")
+    link = tablet.probe(inst.host)
+    if link and link.mode == "installer" and version and link.hello.get("version") == version:
+        r.log(f"the tablet already runs this kernel's installer ({version})")
+    else:
+        if link and link.mode == "system":
+            r.log(f"installed system answers: {link.hello}")
+        images = build_boot_images(replace(plan, test_boot=True, distro_family=""), pkg, r)
+        ensure_download_mode("Starting the installer kernel")
+        flash_boot(images, r, reenter=reenter, pit_cache=pit_cache)
+    r.stage("connect", "Waiting for the installer over USB")
+    hello = inst.wait(timeout=600, cancelled=r.cancelled)
+    r.log(f"installer: {hello}")
+    family = hello.get("installed", "")
+    if family not in KNOWN_FAMILIES:
+        raise PipelineError("No installed Fedora or Ubuntu was found on the tablet "
+                            f"(it reports {family or 'nothing'!r}); a kernel-only update needs one. "
+                            "Nothing on userdata was changed.")
+    member = pkg.manifest.get("modules")
+    if not member:
+        raise PipelineError("The kernel package has no modules")
+    r.stage("install", f"Adding the kernel modules to the installed {family} system")
+    inst.put_file("modules.tar.xz", pkg.read(member))
+    inst.finalize()
+    r.log(f"kernel modules for {pkg.manifest.get('kernel_release')} installed")
+    images = build_boot_images(replace(plan, test_boot=False, distro_family=family), pkg, r)
+    r.stage("reboot", "Restarting into Download Mode for the final kernel")
+    try:
+        inst.reboot_download()
+    except (OSError, InstallerError) as e:
+        r.log(f"restart into Download Mode failed ({e})")
+    ensure_download_mode("Flashing the kernel for normal boot")
+    flash_boot(images, r, reenter=reenter, pit_cache=pit_cache)
+    return family

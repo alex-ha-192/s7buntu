@@ -112,3 +112,20 @@ def test_file_and_finalize(device, tmp_path):
     assert (parts / "finalized").exists()
     with pytest.raises(Exception):
         inst.put_file("../escape", b"x")
+
+
+def test_reboot_refuses_unknown_target(device):
+    inst, _ = device
+    with inst._conn() as s:
+        s.sendall(b"REBOOT bootloader\n")
+        with pytest.raises(Exception, match="unknown reboot target"):
+            inst._reply(s)
+    assert inst.hello()["ok"]            # still serving
+
+
+def test_reboot_download(device):
+    inst, _ = device
+    inst.reboot_download()
+    # In test mode s7tool stops instead of restarting the machine
+    with pytest.raises(Exception):
+        Installer(inst.host, inst.port, timeout=2).wait(timeout=3)
