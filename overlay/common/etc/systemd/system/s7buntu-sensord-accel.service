@@ -5,6 +5,7 @@ Description=S7-buntu: sensor DSP accelerometer as an input device (screen rotati
 After=s7buntu-sensord-fs.service
 
 [Service]
+ExecStartPre=/usr/sbin/modprobe uinput
 ExecStart=/usr/libexec/s7buntu/gts7xl-sensord --uinput --wait 300
 Restart=always
 RestartSec=5

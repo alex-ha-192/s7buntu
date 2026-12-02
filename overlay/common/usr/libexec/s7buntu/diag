@@ -71,7 +71,7 @@ JOURNAL-PREV) journalctl -b -1 --no-pager -o short-monotonic 2>&1 ;;
 "REBOOT download")
 	echo '{"ok":true}'
 	logger -t s7buntu-diag "restart into Download Mode requested over USB"
-	systemctl --no-block reboot download
+	systemctl --no-block reboot --reboot-argument=download
 	;;
 *) echo '{"ok":false,"error":"unknown request"}' ;;
 esac
