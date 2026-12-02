@@ -1,0 +1,28 @@
+From aa53aa61febd1e891e094a4dabd366f39d4ef567 Mon Sep 17 00:00:00 2001
+From: s7buntu <s7buntu@localhost>
+Date: Wed, 2 Dec 2026 01:53:08 +0000
+Subject: [PATCH] of: fdt: also keep plymouth.* boot options with CMDLINE_FORCE
+
+Plymouth treats simpledrm like a plain framebuffer unless it is booted
+with plymouth.use-simpledrm, and then ignores the panel orientation:
+on the Galaxy Tab S7 the boot splash came up sideways while GNOME,
+on the same simpledrm device, was the right way round.
+---
+ drivers/of/fdt.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/drivers/of/fdt.c b/drivers/of/fdt.c
+index da0eaf59f..b12b5d3da 100644
+--- a/drivers/of/fdt.c
++++ b/drivers/of/fdt.c
+@@ -1098,6 +1098,7 @@ static bool __init cmdline_force_keep(const char *t, size_t n)
+ 	static const char * const keys[] __initconst = {
+ 		"androidboot.serialno=", "s7.", "loglevel=", "fbcon=",
+ 		"quiet", "splash", "clk_ignore_unused", "pd_ignore_unused",
++		"plymouth.",
+ 	};
+ 	int i;
+ 
+-- 
+2.56.1
+

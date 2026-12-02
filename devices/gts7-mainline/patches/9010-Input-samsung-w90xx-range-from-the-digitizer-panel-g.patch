@@ -1,0 +1,207 @@
+From 93fd217b224bd32a1f7f752a005091f28bbdb820 Mon Sep 17 00:00:00 2001
+From: s7buntu <s7buntu@localhost>
+Date: Wed, 2 Dec 2026 01:52:05 +0000
+Subject: [PATCH] Input: samsung-w90xx: range from the digitizer, panel
+ geometry from DT
+
+- Read the digitizer's query block (header 0x0f after the coordinate
+  bytes, as Samsung's wacom_i2c_query does) for the X/Y range and log
+  the firmware version; fall back to the Tab S7+ values.
+- Take the standard touchscreen-x-mm/-y-mm, -inverted-x/y,
+  -swapped-x-y (and -size-x/y) properties; the Tab S7+ defaults stay.
+  Tilt follows the same transform.
+- When the digitizer doesn't answer, say whether something answers at
+  its boot loader address 0x09 (firmware-update mode).
+- gts7lwifi: 237x148 mm, x inverted then x/y switched as in Samsung's
+  tree for this tablet (wacom,invert = <1 0 1>), so the pen uses the
+  panel's portrait axes like the touchscreen.
+---
+ .../dts/qcom/sm8250-samsung-gts7lwifi.dts     |  15 +++
+ drivers/input/touchscreen/samsung-w90xx.c     | 101 ++++++++++++++++--
+ 2 files changed, 107 insertions(+), 9 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7lwifi.dts b/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7lwifi.dts
+index e23e5291d..0c3fecd07 100644
+--- a/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7lwifi.dts
++++ b/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7lwifi.dts
+@@ -155,3 +155,18 @@ &sound {
+ / {
+ 	cpu-model-name = "Qualcomm Snapdragon 865+";
+ };
++
++/*
++ * S Pen: the 11-inch panel is 237x148 mm. Samsung's tree for this tablet sets
++ * "wacom,invert = <1 0 1>" (x inverted, then x/y switched; the Tab S7+ has
++ * <0 1 1>), which puts the pen in the panel's own portrait axes, the same as
++ * the touchscreen. The range is read from the digitizer.
++ */
++&i2c17 {
++	pen@56 {
++		touchscreen-x-mm = <237>;
++		touchscreen-y-mm = <148>;
++		touchscreen-inverted-x;
++		touchscreen-swapped-x-y;
++	};
++};
+diff --git a/drivers/input/touchscreen/samsung-w90xx.c b/drivers/input/touchscreen/samsung-w90xx.c
+index 81cc2f150..81f6eabb0 100644
+--- a/drivers/input/touchscreen/samsung-w90xx.c
++++ b/drivers/input/touchscreen/samsung-w90xx.c
+@@ -11,6 +11,8 @@
+ #include <linux/interrupt.h>
+ #include <linux/module.h>
+ #include <linux/of.h>
++#include <linux/input/touchscreen.h>
++#include <linux/property.h>
+ #include <linux/regulator/consumer.h>
+ 
+ #define W90XX_COORD_LEN		(16 + 1)
+@@ -24,6 +26,7 @@
+ struct w90xx {
+ 	struct i2c_client *client;
+ 	struct input_dev *input;
++	struct touchscreen_properties prop;
+ 	unsigned int tool;
+ 	u8 last_hdr;
+ };
+@@ -63,11 +66,20 @@ static irqreturn_t w90xx_irq(int irq, void *dev_id)
+ 
+ 	if (pen->tool) {
+ 		if (prox) {
+-			input_report_abs(input, ABS_X, (d[1] << 8) | d[2]);
+-			input_report_abs(input, ABS_Y, (d[3] << 8) | d[4]);
++			int tx = (s8)d[8], ty = (s8)d[9];
++
++			touchscreen_report_pos(input, &pen->prop, (d[1] << 8) | d[2],
++					       (d[3] << 8) | d[4], false);
+ 			input_report_abs(input, ABS_DISTANCE, tip ? 0 : d[7]);
+-			input_report_abs(input, ABS_TILT_X, (s8)d[8]);
+-			input_report_abs(input, ABS_TILT_Y, (s8)d[9]);
++			/* Tilt follows the same axis transform as the position */
++			if (pen->prop.invert_x)
++				tx = -tx;
++			if (pen->prop.invert_y)
++				ty = -ty;
++			if (pen->prop.swap_x_y)
++				swap(tx, ty);
++			input_report_abs(input, ABS_TILT_X, tx);
++			input_report_abs(input, ABS_TILT_Y, ty);
+ 		}
+ 		input_report_abs(input, ABS_PRESSURE, tip ? pressure : 0);
+ 		input_report_key(input, BTN_TOUCH, tip && pressure > 0);
+@@ -82,6 +94,54 @@ static irqreturn_t w90xx_irq(int irq, void *dev_id)
+ 	return IRQ_HANDLED;
+ }
+ 
++/*
++ * The query block follows the coordinate bytes of a plain read (as Samsung's
++ * wacom_i2c_query does): header 0x0f, then the digitizer's own ranges, which
++ * differ between panels (the S7+ reports about 26750x16700).
++ */
++#define W90XX_QUERY_LEN		(16 + 15)
++#define W90XX_QUERY_POS		16
++
++static int w90xx_query(struct w90xx *pen, u16 *max_x, u16 *max_y)
++{
++	struct device *dev = &pen->client->dev;
++	u8 d[W90XX_QUERY_LEN], *q = d + W90XX_QUERY_POS;
++	int i, ret = -EIO;
++
++	/* Up to about a second for the digitizer to start after power-up */
++	for (i = 0; i < 8; i++) {
++		ret = i2c_master_recv(pen->client, d, sizeof(d));
++		if (ret == sizeof(d) && q[0] == 0x0f)
++			break;
++		ret = ret < 0 ? ret : -EIO;
++		msleep(125);
++	}
++	if (ret < 0)
++		return ret;
++	*max_x = (q[1] << 8) | q[2];
++	*max_y = (q[3] << 8) | q[4];
++	dev_info(dev, "W90xx fw %02x%02x, mpu %02x, bl %02x, range %ux%u, pressure %u, tilt %u/%u\n",
++		 q[7], q[8], q[9], q[10], *max_x, *max_y, (q[5] << 8) | q[6], q[11], q[12]);
++	return 0;
++}
++
++/* Diagnostics only: in firmware-update mode the digitizer answers at 0x09 */
++static void w90xx_check_bootloader(struct i2c_client *client)
++{
++	struct i2c_client *bl = i2c_new_dummy_device(client->adapter, 0x09);
++	u8 b;
++
++	if (IS_ERR(bl))
++		return;
++	if (i2c_master_recv(bl, &b, 1) == 1)
++		dev_warn(&client->dev, "no answer at 0x%02x, but something answers at 0x09: firmware-update (boot loader) mode?\n",
++			 client->addr);
++	else
++		dev_warn(&client->dev, "no answer at 0x%02x or at the boot loader address 0x09\n",
++			 client->addr);
++	i2c_unregister_device(bl);
++}
++
+ static int w90xx_probe(struct i2c_client *client)
+ {
+ 	static const u8 start = W90XX_CMD_START;
+@@ -89,6 +149,8 @@ static int w90xx_probe(struct i2c_client *client)
+ 	struct gpio_desc *fwe;
+ 	struct input_dev *input;
+ 	struct w90xx *pen;
++	u32 mm_x, mm_y;
++	u16 max_x, max_y;
+ 	int ret;
+ 
+ 	pen = devm_kzalloc(dev, sizeof(*pen), GFP_KERNEL);
+@@ -106,6 +168,12 @@ static int w90xx_probe(struct i2c_client *client)
+ 		return dev_err_probe(dev, ret, "failed to enable vdd\n");
+ 	msleep(200);
+ 
++	if (w90xx_query(pen, &max_x, &max_y) || !max_x || !max_y) {
++		w90xx_check_bootloader(client);
++		max_x = W90XX_MAX_X;
++		max_y = W90XX_MAX_Y;
++	}
++
+ 	input = devm_input_allocate_device(dev);
+ 	if (!input)
+ 		return -ENOMEM;
+@@ -118,15 +186,30 @@ static int w90xx_probe(struct i2c_client *client)
+ 	input_set_capability(input, EV_KEY, BTN_STYLUS);
+ 	input_set_capability(input, EV_KEY, BTN_TOOL_PEN);
+ 	input_set_capability(input, EV_KEY, BTN_TOOL_RUBBER);
+-	input_set_abs_params(input, ABS_X, 0, W90XX_MAX_X, 4, 0);
+-	input_set_abs_params(input, ABS_Y, 0, W90XX_MAX_Y, 4, 0);
+-	/* Panel is 273x167mm */
+-	input_abs_set_res(input, ABS_X, W90XX_MAX_X / 273);
+-	input_abs_set_res(input, ABS_Y, W90XX_MAX_Y / 167);
++	/*
++	 * The range comes from the digitizer (Tab S7+ values if it can't be
++	 * queried) and the size defaults to the Tab S7+ panel, 273x167 mm.
++	 * Other panels set the standard touchscreen-x-mm/-y-mm,
++	 * -inverted-x/y and -swapped-x-y properties (and -size-x/y to
++	 * override the range), in the digitizer's own axes.
++	 */
++	input_set_abs_params(input, ABS_X, 0, max_x, 4, 0);
++	input_set_abs_params(input, ABS_Y, 0, max_y, 4, 0);
+ 	input_set_abs_params(input, ABS_PRESSURE, 0, W90XX_MAX_PRESSURE, 0, 0);
+ 	input_set_abs_params(input, ABS_DISTANCE, 0, 255, 0, 0);
+ 	input_set_abs_params(input, ABS_TILT_X, -W90XX_MAX_TILT, W90XX_MAX_TILT, 0, 0);
+ 	input_set_abs_params(input, ABS_TILT_Y, -W90XX_MAX_TILT, W90XX_MAX_TILT, 0, 0);
++	touchscreen_parse_properties(input, false, &pen->prop);
++	mm_x = 273;
++	mm_y = 167;
++	device_property_read_u32(dev, "touchscreen-x-mm", &mm_x);
++	device_property_read_u32(dev, "touchscreen-y-mm", &mm_y);
++	if (pen->prop.swap_x_y)
++		swap(mm_x, mm_y);
++	if (mm_x && mm_y) {
++		input_abs_set_res(input, ABS_X, (input_abs_get_max(input, ABS_X) + 1) / mm_x);
++		input_abs_set_res(input, ABS_Y, (input_abs_get_max(input, ABS_Y) + 1) / mm_y);
++	}
+ 
+ 	ret = input_register_device(input);
+ 	if (ret)
+-- 
+2.56.1
+

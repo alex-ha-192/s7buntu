@@ -22,4 +22,4 @@ base = 0x10000000
 kernel_offset = 0x00008000
 ramdisk_offset = 0x01000000
 tags_offset = 0x00000100
-cmdline = "console=tty0 fbcon=rotate:1 clk_ignore_unused pd_ignore_unused quiet splash"
+cmdline = "console=tty0 fbcon=rotate:1 clk_ignore_unused pd_ignore_unused quiet splash plymouth.use-simpledrm"
