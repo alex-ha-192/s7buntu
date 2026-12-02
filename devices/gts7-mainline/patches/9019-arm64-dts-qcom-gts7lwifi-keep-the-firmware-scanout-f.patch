@@ -1,0 +1,40 @@
+From 6388e92c0b7c2751896eb7f36bb75758f297d72c Mon Sep 17 00:00:00 2001
+From: s7buntu <s7buntu@localhost>
+Date: Wed, 2 Dec 2026 13:01:15 +0000
+Subject: [PATCH] arm64: dts: qcom: gts7lwifi: keep the firmware scanout fed
+
+Give the simple-framebuffer the MMCX rail at nominal (the level the
+bootloader's display clock needs; dispcc only asks for low SVS) and
+bandwidth on both MDP fetch ports. The owner saw corruption on the
+framebuffer display that lasted into the desktop.
+---
+ .../boot/dts/qcom/sm8250-samsung-gts7lwifi.dts      | 13 +++++++++++--
+ 1 file changed, 11 insertions(+), 2 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7lwifi.dts b/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7lwifi.dts
+index 18d59a606..94eb347a5 100644
+--- a/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7lwifi.dts
++++ b/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7lwifi.dts
+@@ -93,8 +93,17 @@ &framebuffer {
+ 	width = <1600>;
+ 	height = <2560>;
+ 	stride = <(1600 * 4)>;
+-	/* Keep MDSS powered for the firmware-initialised scanout */
+-	power-domains = <&dispcc MDSS_GDSC>;
++	/*
++	 * Keep the firmware-initialised scanout fed: MDSS powered, the MMCX
++	 * rail at the nominal level the bootloader left for its display clock
++	 * (the display clock controller alone asks for low SVS), and memory
++	 * bandwidth for both display fetch ports. Without these votes the
++	 * picture showed corruption once Linux dropped unused votes.
++	 */
++	power-domains = <&rpmhpd RPMHPD_MMCX>, <&dispcc MDSS_GDSC>;
++	required-opps = <&rpmhpd_opp_nom>;
++	interconnects = <&mmss_noc MASTER_MDP_PORT0 0 &mc_virt SLAVE_EBI_CH0 0>,
++			<&mmss_noc MASTER_MDP_PORT1 0 &mc_virt SLAVE_EBI_CH0 0>;
+ };
+ 
+ &fb_panel {
+-- 
+2.56.1
+

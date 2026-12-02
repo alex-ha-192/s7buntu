@@ -81,6 +81,7 @@ report() {
 	s modules; lsmod
 	s pstore; ls -l /sys/fs/pstore /var/lib/systemd/pstore 2>&1
 	s deferred; mountpoint /sys/kernel/debug || mount -t debugfs debugfs /sys/kernel/debug 2>&1; cat /sys/kernel/debug/devices_deferred
+	s display-votes; grep -iE "mdp|9c000000|framebuffer|ebi" /sys/kernel/debug/interconnect/interconnect_summary 2>&1 | head -n 20; grep -iE -A3 "^mmcx|framebuffer" /sys/kernel/debug/pm_genpd/pm_genpd_summary 2>&1 | head -n 20; journalctl -b -k --no-pager -o cat | grep -iE "simpledrm|simple-framebuffer" | head -n 10
 	s asoc; cat /sys/kernel/debug/asoc/components 2>&1; cat /sys/kernel/debug/asoc/dais 2>&1 | head -n 80
 	for d in /sys/bus/platform/devices/sound /sys/bus/i2c/devices/11-004*; do
 		echo "--- $d driver=$(basename "$(readlink $d/driver)" 2>/dev/null) waiting=$(cat $d/waiting_for_supplier 2>/dev/null)"

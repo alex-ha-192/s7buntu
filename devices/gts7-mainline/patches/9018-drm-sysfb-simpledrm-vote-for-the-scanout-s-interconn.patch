@@ -1,0 +1,92 @@
+From 00a94bfca7fa50df7c03994b1aa2f527b045860e Mon Sep 17 00:00:00 2001
+From: s7buntu <s7buntu@localhost>
+Date: Wed, 2 Dec 2026 13:01:15 +0000
+Subject: [PATCH] drm/sysfb: simpledrm: vote for the scanout's interconnect
+ bandwidth
+
+The firmware's scanout needs memory bandwidth, and nothing else asks for
+it while simpledrm drives the display. Once the interconnect providers
+drop unused votes after boot, the display engine can underrun and corrupt
+the picture. Vote for every path in the framebuffer node's
+"interconnects" property, twice the framebuffer's rate at 120 Hz; the
+votes are released with the device.
+---
+ drivers/gpu/drm/sysfb/simpledrm.c | 48 +++++++++++++++++++++++++++++++
+ 1 file changed, 48 insertions(+)
+
+diff --git a/drivers/gpu/drm/sysfb/simpledrm.c b/drivers/gpu/drm/sysfb/simpledrm.c
+index ede987ed9..7e3f3508f 100644
+--- a/drivers/gpu/drm/sysfb/simpledrm.c
++++ b/drivers/gpu/drm/sysfb/simpledrm.c
+@@ -2,6 +2,7 @@
+ 
+ #include <linux/aperture.h>
+ #include <linux/clk.h>
++#include <linux/interconnect.h>
+ #include <linux/minmax.h>
+ #include <linux/of_address.h>
+ #include <linux/of_clk.h>
+@@ -472,6 +473,49 @@ static int simpledrm_device_init_regulators(struct simpledrm_device *sdev)
+ #endif
+ 
+ #if defined CONFIG_OF && defined CONFIG_PM_GENERIC_DOMAINS
++/*
++ * Interconnects
++ *
++ * The firmware's display scanout needs memory bandwidth. Nothing else asks
++ * for it while simpledrm drives the display, so once the interconnect
++ * providers drop unused votes after boot the display engine can underrun and
++ * corrupt the picture (seen on Qualcomm SM8250). Vote for every path named in
++ * the "interconnects" property: twice what the framebuffer needs at 120 Hz.
++ * The votes go away with the device, e.g. when the native driver takes over.
++ */
++
++static int simpledrm_device_attach_icc(struct simpledrm_device *sdev,
++				       unsigned int height, unsigned int stride)
++{
++	struct device *dev = sdev->sysfb.dev.dev;
++	u64 kbps = div_u64((u64)stride * height * 120 * 2, 1000);
++	u32 bw = min_t(u64, kbps, U32_MAX);
++	int i, count, ret;
++
++	if (!IS_ENABLED(CONFIG_INTERCONNECT) || !dev->of_node)
++		return 0;
++
++	count = of_count_phandle_with_args(dev->of_node, "interconnects",
++					   "#interconnect-cells");
++	if (count <= 0)
++		return 0;
++
++	/* Each path is a pair of endpoints */
++	for (i = 0; i < count / 2; i++) {
++		struct icc_path *path = devm_of_icc_get_by_index(dev, i);
++
++		if (IS_ERR(path))
++			return dev_err_probe(dev, PTR_ERR(path),
++					     "interconnect path %d\n", i);
++		ret = icc_set_bw(path, bw, bw);
++		if (ret)
++			return dev_err_probe(dev, ret, "interconnect bandwidth\n");
++	}
++	drm_dbg(&sdev->sysfb.dev, "%d interconnect paths at %u kB/s\n", count / 2, bw);
++
++	return 0;
++}
++
+ /*
+  * Generic power domain handling code.
+  *
+@@ -736,6 +780,10 @@ static struct simpledrm_device *simpledrm_device_create(struct drm_driver *drv,
+ 	sysfb->fb_format = format;
+ 	sysfb->fb_pitch = stride;
+ 
++	ret = simpledrm_device_attach_icc(sdev, height, stride);
++	if (ret)
++		return ERR_PTR(ret);
++
+ 	drm_dbg(dev, "display mode={" DRM_MODE_FMT "}\n", DRM_MODE_ARG(&sysfb->fb_mode));
+ 	drm_dbg(dev, "framebuffer format=%p4cc, size=%dx%d, stride=%d byte\n",
+ 		&format->format, width, height, stride);
+-- 
+2.56.1
+
