@@ -8,7 +8,8 @@ from its stock partitions.
 Nothing is downloaded or redistributed: every file comes from the device it
 runs on. The stock partitions are only ever mounted read-only (ext4 with
 "noload", so not even the journal is replayed; super's vendor image through a
-read-only loop device).
+read-only loop device, or a read-only device-mapper device when vendor is
+split into several pieces inside super, as on the SM-T870).
 
     device-data [--dest DIR] [--etc DIR] [--nm DIR] [step ...]
 
@@ -31,8 +32,8 @@ PL = "/dev/disk/by-partlabel/"
 AMPS = {"0040": "_r", "0041": "", "0042": "_br", "0043": "_b"}
 
 
-def run(*a):
-    return subprocess.run(a, check=True, capture_output=True, text=True).stdout
+def run(*a, stdin=None):
+    return subprocess.run(a, check=True, capture_output=True, text=True, input=stdin).stdout
 
 
 class Ro:
@@ -89,6 +90,58 @@ def super_extents(name, path=PL + "super"):
     raise RuntimeError(name + " not found in super")
 
 
+class Vendor:
+    """Mount the stock vendor image from super read-only, for a with block.
+    One extent: a read-only loop device. Several (vendor is split into six on
+    an SM-T870): a read-only device-mapper device joining them in order."""
+
+    DM = "s7buntu-vendor"
+
+    def __init__(self, super_path=PL + "super"):
+        self.super = os.path.realpath(super_path)
+
+    def fs(self, start):
+        """Filesystem type and read-only options, from the superblock. ext4
+        needs noload: a plain ro mount may try to replay the journal."""
+        with open(self.super, "rb") as f:
+            f.seek(start * 512 + 1024)
+            sb = f.read(64)
+        if sb[56:58] == b"\x53\xef":
+            return "ext4", "ro,noload"     # stock vendor on an SM-T870
+        if sb[:4] == b"\xe2\xe1\xf5\xe0":
+            return "erofs", "ro"
+        raise RuntimeError("vendor has neither an ext4 nor an EROFS superblock")
+
+    def __enter__(self):
+        ext = super_extents("vendor", self.super)
+        fs, opts = self.fs(ext[0][1])
+        if len(ext) == 1:
+            sectors, start = ext[0]
+            self.dev = run("losetup", "--find", "--show", "--read-only", "--offset", str(start * 512),
+                           "--sizelimit", str(sectors * 512), self.super).strip()
+            self.undo = ("losetup", "--detach", self.dev)
+        else:
+            table, pos = [], 0
+            for sectors, start in ext:
+                table.append("%d %d linear %s %d" % (pos, sectors, self.super, start))
+                pos += sectors
+            run("dmsetup", "create", "--readonly", self.DM, stdin="\n".join(table) + "\n")
+            self.dev = "/dev/mapper/" + self.DM
+            self.undo = ("dmsetup", "remove", self.DM)
+        try:
+            self.ro = Ro(self.dev, fs, opts)
+            return self.ro.__enter__()
+        except Exception:
+            run(*self.undo)
+            raise
+
+    def __exit__(self, *exc):
+        try:
+            self.ro.__exit__(*exc)
+        finally:
+            run(*self.undo)
+
+
 def need(path):
     if not os.path.exists(path):
         raise RuntimeError("missing " + path)
@@ -109,29 +162,19 @@ def amp_firmware(a):
     out = a.dest + "/cirrus/cs35l41-dsp1-spk-prot"
     if os.path.exists(out + ".wmfw") and os.path.exists(out + ".bin"):
         return "present"
-    ext = super_extents("vendor")
-    if len(ext) > 1:
-        raise RuntimeError("vendor is split into %d pieces, not supported yet" % len(ext))
-    sectors, start = ext[0]
-    dev = run("losetup", "--find", "--show", "--read-only", "--offset", str(start * 512),
-              "--sizelimit", str(sectors * 512), os.path.realpath(PL + "super")).strip()
-    try:
-        # Stock vendor is EROFS; other ROMs may use ext4
-        with Ro(dev, None, "ro") as m:
-            for src in (m + "/firmware/cs35l40-spk-dsp1-spk-prot",
-                        m + "/firmware/cs35l41-spk-dsp1-spk-prot",
-                        m + "/firmware/cirrus/cs35l41-dsp1-spk-prot"):
-                if os.path.exists(src + ".wmfw"):
-                    break
-            else:
-                found = [f for f in os.listdir(m + "/firmware") if "cs35l4" in f] \
-                    if os.path.isdir(m + "/firmware") else []
-                raise RuntimeError("no speaker firmware in vendor (cs35l4* files: %s)" % found)
-            for e in (".wmfw", ".bin"):
-                copy(need(src + e), out + e)
-            return "from " + os.path.relpath(src, m)
-    finally:
-        run("losetup", "--detach", dev)
+    with Vendor() as m:
+        for src in (m + "/firmware/cs35l40-spk-dsp1-spk-prot",
+                    m + "/firmware/cs35l41-spk-dsp1-spk-prot",
+                    m + "/firmware/cirrus/cs35l41-dsp1-spk-prot"):
+            if os.path.exists(src + ".wmfw"):
+                break
+        else:
+            found = [f for f in os.listdir(m + "/firmware") if "cs35l4" in f] \
+                if os.path.isdir(m + "/firmware") else []
+            raise RuntimeError("no speaker firmware in vendor (cs35l4* files: %s)" % found)
+        for e in (".wmfw", ".bin"):
+            copy(need(src + e), out + e)
+        return "from " + os.path.relpath(src, m)
 
 
 def calibration(a):
@@ -232,17 +275,8 @@ def sensors(a):
     if rev is None:
         raise RuntimeError("no androidboot.revision from the bootloader")
     # vendor:/etc/sensors (configs for every sensor variant)
-    ext = super_extents("vendor")
-    if len(ext) > 1:
-        raise RuntimeError("vendor is split into %d pieces, not supported yet" % len(ext))
-    sectors, start = ext[0]
-    dev = run("losetup", "--find", "--show", "--read-only", "--offset", str(start * 512),
-              "--sizelimit", str(sectors * 512), os.path.realpath(PL + "super")).strip()
-    try:
-        with Ro(dev, None, "ro") as m:
-            n = tree(need(m + "/etc/sensors"), d + "/vendor/etc/sensors")
-    finally:
-        run("losetup", "--detach", dev)
+    with Vendor() as m:
+        n = tree(need(m + "/etc/sensors"), d + "/vendor/etc/sensors")
     # persist:/sensors (factory registry, calibration); the DSP generates its
     # own registry when there is none
     reg = d + "/mnt/vendor/persist/sensors/registry/registry"

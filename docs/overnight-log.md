@@ -161,4 +161,13 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
   model (Download Mode reports no USB serial, so the cache never applied) and was seeded from
   this run's log; waiting for the USB link stops when Download Mode appears; a clear message
   when Heimdall finds no tablet. 49 tests.
+- 07:43 While in the old installer: checked every stock source `device-data` reads, read-only
+  (ext4 `noload`, read-only loop). All present on this SM-T870: efs `bluetooth/bt_addr` and
+  `wifi/.mac.info` (address format ok), sec_efs `cirrus/` (13 files, resistances in range),
+  persist `sensors/registry`, apnhlos adsp/cdsp/slpi/venus/a650_zap, bootloader
+  `androidboot.revision=7` in the device tree. **Vendor is ext4, split into 6 pieces in
+  super**: `device-data` gave up on split vendors (no speaker firmware, no sensor configs) and
+  would have mounted ext4 without `noload`. Fixed: pieces joined by a read-only device-mapper
+  device, filesystem detected from the superblock. `firmware/cs35l40-spk-dsp1-spk-prot.*` and
+  `etc/sensors` confirmed there. Package rebuilt (07:46).
 

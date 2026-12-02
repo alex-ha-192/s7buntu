@@ -71,3 +71,52 @@ def test_board_revision_from_the_bootloader_arguments(tmp_path):
 def test_sensors_step_is_listed():
     dd = _load()
     assert "sensors" in dd.STEPS
+
+
+def _superblock(path, sector, ext4):
+    with open(path, "r+b") as f:
+        f.seek(sector * 512 + 1024)
+        f.write(b"\0" * 56 + b"\x53\xef" if ext4 else b"\xe2\xe1\xf5\xe0")
+
+
+def test_split_vendor_is_joined_read_only(tmp_path, monkeypatch):
+    """On an SM-T870 vendor is six pieces inside super: one read-only
+    device-mapper device joins them in order, and is removed afterwards."""
+    dd = _load()
+    sup = tmp_path / "super"
+    _super(sup, [("vendor_a", [(2383872, 12681216), (100352, 17596416), (8400, 18620416)])])
+    _superblock(sup, 12681216, ext4=True)
+    calls = []
+
+    def run(*a, stdin=None):
+        calls.append((a, stdin))
+        return ""
+    monkeypatch.setattr(dd, "run", run)
+    with dd.Vendor(str(sup)) as m:
+        assert calls[0][0][:3] == ("dmsetup", "create", "--readonly")
+        assert calls[0][1].splitlines() == [
+            f"0 2383872 linear {sup} 12681216",
+            f"2383872 100352 linear {sup} 17596416",
+            f"2484224 8400 linear {sup} 18620416"]
+        assert calls[1][0][:5] == ("mount", "-o", "ro,noload", "-t", "ext4")
+        assert calls[1][0][-2] == "/dev/mapper/s7buntu-vendor"
+    assert calls[-1][0] == ("dmsetup", "remove", "s7buntu-vendor")
+    assert not __import__("os").path.exists(m)
+
+
+def test_single_piece_vendor_uses_a_read_only_loop(tmp_path, monkeypatch):
+    dd = _load()
+    sup = tmp_path / "super"
+    _super(sup, [("vendor_a", [(5000, 8192)])])
+    _superblock(sup, 8192, ext4=False)
+    calls = []
+
+    def run(*a, stdin=None):
+        calls.append(a)
+        return "/dev/loop7\n" if a[0] == "losetup" and "--find" in a else ""
+    monkeypatch.setattr(dd, "run", run)
+    with dd.Vendor(str(sup)):
+        pass
+    assert "--read-only" in calls[0] and str(8192 * 512) in calls[0]
+    assert calls[1][:5] == ("mount", "-o", "ro", "-t", "erofs")
+    assert calls[-1] == ("losetup", "--detach", "/dev/loop7")
