@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S7-buntu user guide</title>
+<style>
+:root {
+  --bg: #f7f6f3; --card: #ffffff; --ink: #1d1d1f; --muted: #5f6368; --line: #e3e1dc;
+  --accent: #2f6f5e; --accent-soft: #e4f0ec; --warn: #8a5a00; --warn-soft: #fdf3dc;
+  --danger: #9b2c2c; --danger-soft: #fbe7e7; --code-bg: #1f2428; --code-ink: #e6e6e6;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #15171a; --card: #1d2024; --ink: #ececec; --muted: #a0a4a8; --line: #2c3035;
+    --accent: #6fc2a8; --accent-soft: #1e3530; --warn: #f0c060; --warn-soft: #3a3120;
+    --danger: #f08a8a; --danger-soft: #3b2224; --code-bg: #0f1113; --code-ink: #e6e6e6;
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--ink);
+  font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Cantarell, "Noto Sans", sans-serif; }
+.layout { display: grid; grid-template-columns: 250px minmax(0, 1fr); max-width: 1180px; margin: 0 auto; }
+nav { position: sticky; top: 0; align-self: start; height: 100vh; overflow-y: auto;
+  padding: 32px 20px 32px 24px; border-right: 1px solid var(--line); }
+nav .brand { font-weight: 700; font-size: 18px; margin-bottom: 4px; }
+nav .sub { color: var(--muted); font-size: 13px; margin-bottom: 20px; }
+nav a { display: block; color: var(--muted); text-decoration: none; font-size: 14px;
+  padding: 5px 10px; border-radius: 6px; }
+nav a:hover { background: var(--accent-soft); color: var(--ink); }
+nav .group { margin-top: 16px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em;
+  color: var(--muted); padding-left: 10px; }
+main { padding: 40px 48px 80px; min-width: 0; }
+header.hero { margin-bottom: 32px; }
+header.hero h1 { font-size: 34px; line-height: 1.2; margin: 0 0 10px; }
+header.hero p { color: var(--muted); font-size: 18px; margin: 0; max-width: 60ch; }
+h2 { font-size: 24px; margin: 52px 0 12px; padding-top: 8px; scroll-margin-top: 16px; }
+h3 { font-size: 18px; margin: 28px 0 8px; }
+p, li { max-width: 72ch; }
+a { color: var(--accent); }
+code { font: 0.9em ui-monospace, "JetBrains Mono", "Cascadia Code", Menlo, monospace;
+  background: var(--accent-soft); padding: 1px 5px; border-radius: 4px; }
+.cmd { position: relative; margin: 12px 0 18px; }
+.cmd pre { margin: 0; background: var(--code-bg); color: var(--code-ink); border-radius: 10px;
+  padding: 14px 16px; overflow-x: auto; font: 14px/1.55 ui-monospace, "JetBrains Mono", Menlo, monospace; }
+.cmd pre .c { color: #8b949e; }
+.cmd button { position: absolute; top: 8px; right: 8px; border: 1px solid #3a4047; background: #2a2f35;
+  color: #d0d0d0; border-radius: 6px; font-size: 12px; padding: 3px 9px; cursor: pointer; }
+.cmd button:hover { background: #343a41; }
+.paths { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin: 16px 0; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; }
+.card h3 { margin-top: 0; }
+.card .tag { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
+  background: var(--accent-soft); color: var(--accent); margin-bottom: 8px; }
+.steps { counter-reset: step; list-style: none; padding: 0; margin: 16px 0; }
+.steps > li { counter-increment: step; position: relative; padding: 2px 0 14px 46px; }
+.steps > li::before { content: counter(step); position: absolute; left: 0; top: 0; width: 30px; height: 30px;
+  border-radius: 50%; background: var(--accent); color: var(--card); font-weight: 700; font-size: 14px;
+  display: grid; place-items: center; }
+.note, .warn, .danger { border-radius: 10px; padding: 12px 16px; margin: 16px 0; border-left: 4px solid; }
+.note { background: var(--accent-soft); border-color: var(--accent); }
+.warn { background: var(--warn-soft); border-color: var(--warn); }
+.danger { background: var(--danger-soft); border-color: var(--danger); }
+.note p, .warn p, .danger p { margin: 4px 0; }
+table { border-collapse: collapse; width: 100%; margin: 12px 0 20px; background: var(--card);
+  border: 1px solid var(--line); border-radius: 10px; overflow: hidden; font-size: 15px; }
+th, td { text-align: left; padding: 9px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+tr:last-child td { border-bottom: 0; }
+kbd { font: 13px ui-monospace, Menlo, monospace; border: 1px solid var(--line); border-bottom-width: 2px;
+  border-radius: 5px; padding: 1px 6px; background: var(--card); }
+footer { margin-top: 60px; color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); padding-top: 16px; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: 1fr; }
+  nav { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); }
+  main { padding: 28px 20px 60px; }
+}
+</style>
+</head>
+<body>
+<div class="layout">
+<nav>
+  <div class="brand">S7-buntu</div>
+  <div class="sub">User guide · Galaxy Tab S7 11"</div>
+  <div class="group">Start</div>
+  <a href="#before">Before you start</a>
+  <a href="#paths">Which path?</a>
+  <div class="group">Build</div>
+  <a href="#pull">1 · Pull the changes</a>
+  <a href="#app">2 · Build the app</a>
+  <a href="#kernel">3 · Build the kernel</a>
+  <div class="group">Flash</div>
+  <a href="#update">Update the kernel</a>
+  <a href="#testboot">Test boot</a>
+  <a href="#install">Full install</a>
+  <a href="#display">Display fallback</a>
+  <div class="group">When things go wrong</div>
+  <a href="#buttons">Buttons &amp; modes</a>
+  <a href="#recover">Recovering</a>
+  <a href="#report">Diagnostics report</a>
+  <a href="#trouble">Troubleshooting</a>
+  <a href="#safety">What gets written</a>
+</nav>
+
+<main>
+<header class="hero">
+  <h1>Flashing S7-buntu from your own checkout</h1>
+  <p>After a <code>git pull</code>: build the app and the tablet kernel on your PC, then update the tablet,
+     or install it from scratch. All commands run from the root of the repository, as your normal user.</p>
+</header>
+
+<h2 id="before">Before you start</h2>
+<ul>
+  <li>An x86-64 Linux PC. The commands below use Arch Linux package names.</li>
+  <li>A Galaxy Tab S7 11" (<b>SM-T870</b>, <code>gts7lwifi</code>, or <b>SM-T875</b>, <code>gts7l</code>) with an
+      <b>unlocked bootloader</b>, and a USB-C data cable.</li>
+  <li>For a kernel update: a system already installed by S7-buntu.</li>
+</ul>
+<div class="warn">
+  <p><b>Unlocking trips Knox permanently.</b> If the tablet says <i>"Custom Binary(vbmeta) Blocked by OEM Lock"</i>,
+     the bootloader is still locked. Turn on <i>OEM unlocking</i> in Android's Developer options, then in
+     Download Mode <b>long-press</b> <kbd>Vol Up</kbd> to unlock.</p>
+</div>
+
+<h2 id="paths">Which path?</h2>
+<div class="paths">
+  <div class="card">
+    <span class="tag">Quickest</span>
+    <h3>Use the published kernel</h3>
+    <p>Every push to <code>main</code> builds the tablet kernel on GitHub and publishes it as the
+       <code>kernel-latest</code> release (about 6 minutes after a push). Build only the app, and leave out
+       <code>--kernel-package</code>: the app downloads that release.</p>
+  </div>
+  <div class="card">
+    <span class="tag">Exactly what you pulled</span>
+    <h3>Build everything locally</h3>
+    <p>Build the kernel package yourself and pass it with <code>--kernel-package</code>. Use this when CI hasn't
+       finished yet, or for your own changes. The first build compiles the whole kernel (about an hour);
+       later builds take a few minutes.</p>
+  </div>
+</div>
+
+<h2 id="pull">1 · Pull the changes</h2>
+<div class="cmd"><pre>cd ~/Applications/s7buntu
+git pull
+python3 -m pytest -q tests     <span class="c"># optional: should end in "passed"</span></pre></div>
+
+<h2 id="app">2 · Build the app</h2>
+<p>One-time packages for the AppImage build:</p>
+<div class="cmd"><pre>sudo pacman -S --needed base-devel git python python-pip cmake libusb patchelf librsvg</pre></div>
+<p>Then build it. Do this again after each pull that changes <code>app/</code> or <code>packaging/</code>;
+   when in doubt, rebuild, as it's quick.</p>
+<div class="cmd"><pre>packaging/build-appimage.sh
+<span class="c"># → build/S7-buntu-0.1.0-x86_64.AppImage</span></pre></div>
+<div class="note">
+  <p>The first time it reaches a tablet in Download Mode, the app offers to install a udev rule so
+     your user can access the tablet without root. That is the only step that asks for your password.</p>
+</div>
+
+<h2 id="kernel">3 · Build the tablet kernel <small>(local path only)</small></h2>
+<p>One-time packages for cross-compiling:</p>
+<div class="cmd"><pre>sudo pacman -S --needed aarch64-linux-gnu-gcc aarch64-linux-gnu-glibc bc bison flex openssl cpio xz python</pre></div>
+<div class="cmd"><pre>devices/gts7-mainline/build.sh build/kernel
+<span class="c"># → build/kernel/s7buntu-kernel-mainline.tar.xz  (kernel, device trees, modules, initramfs, overlay)</span></pre></div>
+<div class="warn">
+  <p>The kernel patches are applied <b>only when <code>build/kernel/linux</code> is first created</b>. If a pull
+     adds or changes files in <code>devices/gts7-mainline/patches/</code>, start that tree again:</p>
+  <div class="cmd"><pre>rm -rf build/kernel/linux build/kernel/out
+devices/gts7-mainline/build.sh build/kernel     <span class="c"># full build again</span></pre></div>
+  <p>Changes under <code>overlay/</code>, <code>installer/</code> or <code>s7buntu.config</code> need only the
+     normal (incremental) build.</p>
+</div>
+
+<h2 id="update">Update the kernel on an installed tablet</h2>
+<p>This is the usual case after a pull. It replaces the kernel, its modules and the overlay settings, and
+   <b>keeps your system, files and settings</b>.</p>
+<ol class="steps">
+  <li>Turn the tablet on, let it boot into Fedora or Ubuntu, and connect it to the PC over USB. Logging in isn't needed.</li>
+  <li>Run the update:
+    <div class="cmd"><pre><span class="c"># local kernel package</span>
+./build/S7-buntu-0.1.0-x86_64.AppImage install --kernel-only --device gts7lwifi \
+    --kernel-package build/kernel/s7buntu-kernel-mainline.tar.xz
+
+<span class="c"># or: the published kernel-latest release</span>
+./build/S7-buntu-0.1.0-x86_64.AppImage install --kernel-only --device gts7lwifi</pre></div>
+    For the LTE model use <code>--device gts7l</code>. The command asks before writing; add <code>--yes</code>
+    to skip the question.</li>
+  <li>Leave the cable plugged in. Over 2–3 minutes the tablet restarts several times by itself:
+    <table>
+      <tr><th>What you see</th><th>What's happening</th></tr>
+      <tr><td>Blue Download Mode screen</td><td>The app restarted it there over USB and writes BOOT, DTBO and VBMETA.</td></tr>
+      <tr><td>Short boot, black or text screen</td><td>The installer kernel receives the new modules and overlay.</td></tr>
+      <tr><td>Download Mode again</td><td>The normal kernel is written.</td></tr>
+      <tr><td>Login screen</td><td>Done: <i>"Kernel updated; the installed … system is starting."</i></td></tr>
+    </table></li>
+</ol>
+<div class="note">
+  <p>If the system doesn't answer over USB (it froze, or an older build), the app asks you to put the tablet
+     in Download Mode yourself; see <a href="#buttons">buttons &amp; modes</a>. The bootloader accepts only one
+     flashing session per visit to Download Mode, so the app may ask for it twice.</p>
+</div>
+
+<h2 id="testboot">Test boot <small>(nothing erased)</small></h2>
+<p>Writes only the boot partitions and checks that the new kernel answers over USB. Your installed
+   system and files aren't touched. Use it for a risky kernel, or before a first install.</p>
+<div class="cmd"><pre>./build/S7-buntu-0.1.0-x86_64.AppImage install --test-boot --device gts7lwifi \
+    --kernel-package build/kernel/s7buntu-kernel-mainline.tar.xz
+python3 tools/s7-report.py      <span class="c"># optional: hardware report while it's in test-boot mode</span></pre></div>
+<p>Afterwards, run a <a href="#update">kernel update</a> to boot your system normally again.</p>
+
+<h2 id="install">Full install <small>(erases the tablet)</small></h2>
+<div class="danger">
+  <p><b>This erases the userdata partition:</b> everything in Android, or an earlier Linux install.</p>
+</div>
+<p>The easiest way is the app's window: run the AppImage with no arguments, pick the tablet and the system, and follow it.
+   From the command line:</p>
+<div class="cmd"><pre>./build/S7-buntu-0.1.0-x86_64.AppImage list          <span class="c"># devices and systems</span>
+./build/S7-buntu-0.1.0-x86_64.AppImage install --device gts7lwifi --distro fedora-45-workstation \
+    --kernel-package build/kernel/s7buntu-kernel-mainline.tar.xz
+<span class="c"># Ubuntu: --distro ubuntu-26.04</span></pre></div>
+<p>The app downloads the official image (and checks its SHA-256), flashes the boot partitions, streams the
+   system to the tablet over USB, checks what was written, and restarts. GNOME's first-run setup then creates your user.
+   A fresh install includes every fix in the overlay, so there is nothing to set up by hand afterwards.</p>
+
+<h2 id="display">Display fallback</h2>
+<p>The default is the <b>native display driver</b>, which gives brightness control, screen off and GPU drawing.
+   If a build shows coloured lines or a garbled picture, flash the firmware framebuffer instead. It's
+   always safe, but it has no brightness control and the screen never turns off:</p>
+<div class="cmd"><pre>./build/S7-buntu-0.1.0-x86_64.AppImage install --kernel-only --framebuffer --device gts7lwifi \
+    --kernel-package build/kernel/s7buntu-kernel-mainline.tar.xz</pre></div>
+<p>In the app's window, this is <b>Settings → Display</b>.</p>
+
+<h2 id="buttons">Buttons &amp; modes</h2>
+<table>
+  <tr><th>To get…</th><th>Do this</th></tr>
+  <tr><td><b>Download Mode</b></td><td>Power off, then hold <kbd>Vol Up</kbd> + <kbd>Vol Down</kbd> while plugging in the
+      USB cable, then press <kbd>Vol Up</kbd> to continue.</td></tr>
+  <tr><td><b>Forced restart</b></td><td>Hold <kbd>Power</kbd> + <kbd>Vol Down</kbd> for about 10 seconds.</td></tr>
+  <tr><td><b>Download Mode from a running system</b></td><td><code>./build/S7-buntu-0.1.0-x86_64.AppImage reboot-download</code></td></tr>
+  <tr><td><b>Really off</b></td><td>On USB power, a power-off turns into a restart. Unplug the cable first.</td></tr>
+</table>
+<div class="warn">
+  <p>Avoid <code>reboot bootloader</code>: on this tablet it starts Qualcomm fastboot, not Download Mode.</p>
+</div>
+
+<h2 id="recover">Recovering from a bad build</h2>
+<ol class="steps">
+  <li><b>Garbled or dark screen, but the PC still sees the tablet:</b> flash the <a href="#display">framebuffer fallback</a>,
+      or the previous build. Get the previous build with <code>git checkout &lt;older commit&gt;</code>, rebuild,
+      then return with <code>git checkout main</code>.</li>
+  <li><b>Frozen, or no USB:</b> <a href="#buttons">forced restart</a>. If it doesn't come back, go into Download Mode
+      by hand and run the kernel update again. The app waits for Download Mode.</li>
+  <li><b>Boots to the installer instead of your system</b> (black screen, USB network only): run a
+      <a href="#update">kernel update</a>. It finds your system and writes the normal kernel.</li>
+</ol>
+<div class="note">
+  <p>Download Mode lives in the bootloader, which S7-buntu never writes. You can always get back to it
+     and flash again.</p>
+</div>
+
+<h2 id="report">Diagnostics report</h2>
+<p>The installed system answers read-only questions over USB. It has no shell and accepts no commands that change anything.</p>
+<div class="cmd"><pre>./build/S7-buntu-0.1.0-x86_64.AppImage report -o report.txt               <span class="c"># hardware, audio, display, suspend, crashes</span>
+./build/S7-buntu-0.1.0-x86_64.AppImage report journal -o journal.txt      <span class="c"># this boot's log</span>
+./build/S7-buntu-0.1.0-x86_64.AppImage report journal-prev -o prev.txt    <span class="c"># the boot before (after a freeze)</span></pre></div>
+<p>After a freeze, do a forced restart, let the system boot, then take a <code>report</code>: kernel crashes from the
+   last five boots are in it.</p>
+
+<h2 id="trouble">Troubleshooting</h2>
+<table>
+  <tr><th>Symptom</th><th>Fix</th></tr>
+  <tr><td>Heimdall: "upload successful", but the tablet says <i>Blocked by OEM Lock</i></td><td>Bootloader still locked; see <a href="#before">before you start</a>.</td></tr>
+  <tr><td>Second flash in the same Download Mode visit fails</td><td>Normal for this bootloader. Restart into Download Mode; the app asks for it.</td></tr>
+  <tr><td>"cannot access the tablet" / permission denied on USB</td><td>Accept the app's offer to install the udev rule, then unplug and replug.</td></tr>
+  <tr><td>A new patch doesn't show up in your local kernel</td><td>Rebuild the kernel tree from scratch; see <a href="#kernel">step 3</a>.</td></tr>
+  <tr><td>Copying files to the tablet over the USB network hangs</td><td>The PC's firewall blocks incoming connections; connect from the PC to the tablet.</td></tr>
+  <tr><td>Starts in portrait</td><td>Auto Rotate on, with the tablet lying flat. Turn Auto Rotate off in quick settings: landscape is the default.</td></tr>
+</table>
+
+<h2 id="safety">What gets written</h2>
+<table>
+  <tr><th>Partition</th><th>When</th></tr>
+  <tr><td>BOOT, DTBO, VBMETA</td><td>Every kernel update, test boot and install</td></tr>
+  <tr><td>USERDATA</td><td>Full install only (kernel updates add modules and overlay files inside the installed system)</td></tr>
+  <tr><td>Everything else</td><td><b>Never.</b> Modem, EFS, sec_efs, persist, bootloaders, super and recovery are only read, if at all
+      (Wi-Fi/Bluetooth addresses and calibration come from read-only mounts).</td></tr>
+</table>
+
+<footer>
+  S7-buntu · GPL-3.0 · Kernel built on <a href="https://github.com/JeyKul/gts7xl-mainline">JeyKul/gts7xl-mainline</a>.
+  Hardware status: <a href="hardware-status.md">hardware-status.md</a> · Bring-up details: <a href="bring-up.md">bring-up.md</a>
+</footer>
+</main>
+</div>
+<script>
+document.querySelectorAll('.cmd').forEach(function (box) {
+  var b = document.createElement('button');
+  b.textContent = 'Copy';
+  b.addEventListener('click', function () {
+    var text = box.querySelector('pre').innerText
+      .split('\n').map(function (l) { return l.replace(/\s+#.*$/, ''); })
+      .filter(function (l) { return l.trim() !== ''; }).join('\n');
+    navigator.clipboard.writeText(text).then(function () {
+      b.textContent = 'Copied'; setTimeout(function () { b.textContent = 'Copy'; }, 1400);
+    });
+  });
+  box.appendChild(b);
+});
+</script>
+</body>
+</html>

@@ -7,7 +7,14 @@ S7-buntu has two parts:
 1. **The app**, an AppImage for any x86-64 Linux PC. You pick your tablet and a system (**Fedora Workstation 45** or **Ubuntu 26.04 LTS**). The app downloads the official image, flashes the tablet and installs the system.
 2. **The tablet port**: a mainline Linux 7.3 kernel for the 11" Tab S7, an initramfs that installs and boots the system, and an overlay that sets GNOME up for a tablet.
 
-> **Status: experimental, not yet booted on an 11" Tab S7.** The kernel side builds on the Tab S7+ port, which is proven on the same SoC and bootloader. The 11" device tree is new. See [docs/hardware-status.md](docs/hardware-status.md) for what is expected to work, and [docs/bring-up.md](docs/bring-up.md) for how to test it. Start with a **test boot**, which flashes the kernel and checks it answers over USB without erasing anything. The December 2026 pre-hardware review and what changed because of it are in [docs/review-2026-12-pre-hardware.md](docs/review-2026-12-pre-hardware.md).
+> **Status: running on a real SM-T870 (Fedora 45).** Working: GNOME on the native display with brightness, Wi-Fi, Bluetooth, speakers and microphone, suspend on the power key, auto-rotate, cameras, video decode, the keyboard cover. Details per item in [docs/hardware-status.md](docs/hardware-status.md).
+>
+> **How to build and flash from a checkout: [docs/user-guide.html](docs/user-guide.html)** (open it in a browser). Short version, after `git pull`:
+>
+> ```sh
+> packaging/build-appimage.sh && devices/gts7-mainline/build.sh build/kernel
+> ./build/S7-buntu-0.1.0-x86_64.AppImage install --kernel-only --device gts7lwifi --kernel-package build/kernel/s7buntu-kernel-mainline.tar.xz
+> ```
 
 ## How an install works
 
@@ -63,7 +70,7 @@ The tablet's bootloader must be unlocked first (OEM unlocking, then Volume Up + 
 | `tests/` | `pytest`: boot images byte-identical to AOSP `mkbootimg`, image extraction from MBR/GPT ext4/btrfs disks, the installer protocol against the real `s7tool` (native and aarch64 under qemu), and the full pipeline |
 
 ```sh
-python3 -m pytest -q tests                 # 29 tests
+python3 -m pytest -q tests                 # 66 tests (7 skipped without qemu)
 devices/gts7-mainline/build.sh build/kernel   # device package (cross-compiles, ~1 h on 2 cores)
 packaging/build-appimage.sh                # build/S7-buntu-<version>-x86_64.AppImage
 ```
