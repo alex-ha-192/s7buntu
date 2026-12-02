@@ -308,4 +308,3 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
 - 17:00 9026: the amp driver waits up to 100 ms for the firmware's answer (it takes >15 ms), so
   "resume" no longer logs a failure. Built and pushed, not installed yet: the owner may be
   testing the 16:45 build; it goes out with the next update.
-\n
