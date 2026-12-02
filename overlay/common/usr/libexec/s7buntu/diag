@@ -31,6 +31,7 @@ report() {
 	s jobs; systemctl list-jobs --no-pager
 	s s7buntu-units; systemctl status --no-pager 's7buntu-*' 2>&1 | head -n 120
 	s top; top -b -n 2 -d 2 -w 200 | awk '/^top -/{n++} n==2' | head -n 40
+	s uevents; timeout 10 udevadm monitor -k 2>/dev/null | awk '$1 ~ /^KERNEL/ {print $2, $3, $4}' | sort | uniq -c | sort -rn | head -n 15
 	s interrupts; cat /proc/interrupts
 	s remoteproc; for r in /sys/class/remoteproc/*; do echo "$r $(cat $r/name) $(cat $r/state) $(cat $r/firmware 2>/dev/null)"; done
 	s firmware-failures; journalctl -b -k --no-pager -o cat | grep -iE "firmware|\.mbn|\.fw|\.bin|\.tlv" | grep -iE "fail|error|unable" | sort | uniq -c | sort -rn | head -n 60
