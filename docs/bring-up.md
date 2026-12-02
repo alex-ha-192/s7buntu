@@ -38,7 +38,7 @@ What to look for:
 
 The USB gadget is started in the background and retried for up to two minutes, so a slow USB/Type-C probe delays the network but can't stall boot.
 
-In the telnet shell:
+To collect everything below in one go, run `python3 tools/s7-report.py` on the PC; it saves `s7buntu-report.txt` (kernel log, regulators, clocks, power domains, GPIOs, input devices, pstore). Or, in the telnet shell:
 
 ```sh
 cat /run/s7buntu/init.log
