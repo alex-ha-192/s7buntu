@@ -82,20 +82,18 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
 - Docs (CLAUDE.md, bring-up.md) once results are in.
 
 ### Needs me (exact actions, in order)
-- **Sound:** play something; "Speakers" is the default output. Tell me if you hear it and
-  whether left/right are right in landscape. "Microphone" is back too: check its level moves
-  in Settings → Sound.
-- **Camera:** check the rear and front picture are upright now (patch 9020).
-- **Shutdown:** reboots have worked every time today (about ten automatic restarts). To test a
-  real power-off: unplug USB, then GNOME → Power Off; tell me if it switches off or hangs.
-- **Native display:** I compared our driver with Samsung's (docs/native-display-review.md) and
-  fixed three differences (PHY timings, PHY drive tuning, start-up wait). It needs a short test
-  with you watching the screen. Say if and when you're ready; nothing runs without you.
-- **Check after the 13:04 update** (framebuffer display, you're logged in): is the corruption at
-  the logo and screen edges gone? Is auto-rotate right in all four directions now? Do the
-  speakers play, and is "Speakers" the output in Settings → Sound? Brightness can't work until
-  the native display does (the panel takes brightness only over the display link).
-- **Cameras:** Camera app (Snapshot), rear and front: picture or not?
+- **Speakers (16:45):** play something. The amp firmware now starts (it ignored its "resume"
+  command before). Tell me if you hear it and whether left/right are right in landscape.
+- **Microphone:** now the main mic (DMIC1, as in Samsung's own routing). Check the level follows
+  your voice in Settings → Sound.
+- **Rear camera:** turned 180° (patch 9025); check it's upright.
+- **Power-off with USB:** power off from GNOME once more, then tell me; the next report shows
+  whether the bootloader started us in "charger" mode (then the tablet can stay off instead).
+- **Suspend (power key → suspend):** needs a test with you there, since a failed resume may need a
+  forced restart (Power + Vol Down). The power key does nothing until then (it was restarting
+  the tablet from the lock screen).
+- **Native display / brightness / artifacts:** review done (docs/native-display-review.md); needs
+  a short test with you watching. Say when.
 
 ## Timeline
 
@@ -300,4 +298,11 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
   macro counted every mixer write, even unchanged ones, so repeated "off" writes took the count
   negative. Patch 9023 derives it from the mask. Report's 1 s capture from hw:S7,1: peak 12525.
   Mic back in UCM; PipeWire now has Speakers and Microphone as defaults.
+- 16:30 Owner: mic level moves but ignores sound; speakers silent; CPU name shown; no brightness,
+  some artifacts; front camera fine, rear upside down; power key restarts; GNOME power-off works
+  but restarts on USB; auto-rotate works.
+- 16:45 Speakers: amps' firmware ignored "resume" (mailbox interrupt masked) -> 9024. During
+  silent playback now: FE->BE started, amps enabled, firmware running. Mic: stock main mic is
+  DMIC1 (vendor mixer_paths.xml), we read DMIC3 -> switched (RMS 219 quiet). Rear camera 0
+  (9025). Power key: GNOME 'interactive' powers off on the lock screen -> 'nothing' for now.
 
