@@ -308,3 +308,9 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
 - 17:00 9026: the amp driver waits up to 100 ms for the firmware's answer (it takes >15 ms), so
   "resume" no longer logs a failure. Installed 17:10 (owner: restarts fine, no test noises):
   no mailbox or DSP1 event errors at all; amps enabled, firmware running during silent playback.
+- 17:30 Owner: speakers and mic don't work; cameras show red as blue; brightness and suspend not
+  fixed.
+- 17:50 Samsung's amp settings: every amp has cirrus,use-fsync-errata; mainline lacks its
+  ASP_CONTROL4 write. Patch 9027, installed: "fsync errata applied" on all four amps. Camera
+  colours: drivers consistent; asked the owner which cameras/app.
+

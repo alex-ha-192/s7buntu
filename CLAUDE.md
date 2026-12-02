@@ -85,7 +85,7 @@ aarch64 libc headers, bc, bison, flex, openssl, cpio, xz, python3).
 CI (`.github/workflows/kernel.yml`) publishes the `kernel-latest` release the
 app downloads by default; a cold CI build takes ~2.5 h.
 
-## Status on the owner's SM-T870 (Fedora 45), updated 2026-12-02 16:45
+## Status on the owner's SM-T870 (Fedora 45), updated 2026-12-02 17:50
 
 Keep this table current: update it whenever an item changes, so the next
 session starts from the truth. Details and timeline: `docs/overnight-log.md`.
@@ -95,10 +95,10 @@ session starts from the truth. Details and timeline: `docs/overnight-log.md`.
 | 1 | GNOME login | ✅ confirmed (fix: overlay made / and /etc root-owned) | - |
 | 2 | Wi-Fi | ✅ scans, own MAC from efs | - |
 | 3 | Bluetooth | ✅ hci0 up with efs address | scan test |
-| 4 | Sound | Owner (16:30): mic level moved but ignored sound; speakers silent. Fixes: amp firmware needs its mailbox interrupt unmasked (9024; before, RESUME never took and the amps stayed paused); mic is DMIC1 per stock mixer_paths.xml (was DMIC3). During 4 s of silence: FE→BE started (S32, 4 ch), amps globally enabled, firmware running. Mic RMS 219 in a quiet room. | Owner: test speakers, L/R in landscape, mic responds. Amp RESUME still logs a timeout (firmware answers after >15 ms; harmless). |
+| 4 | Sound | Owner (17:30): speakers and mic still silent. Amps: power up, PLL locked, firmware running during playback (9024/9026), no error flags; FE→BE started. 9027 adds Samsung's fsync errata (ASP_CONTROL4), installed 17:50. Mic now DMIC1 (stock main mic). Samsung names the amps FL@43 FR@42 RL@41 RR@40 (S7+ port: FL@40 RL@41 FR@42 RR@43). | Owner: test speakers after 9027. If still silent: compare amp ASP slot/width registers with Samsung's, and SoC TDM pins (GPIO 69 amp reset unused in our DT). Mic: find out what 'doesn't work' means; consider the TX macro (Samsung's path). |
 | 5 | Display / GPU / brightness | Framebuffer (simpledrm) only. Native display **disabled** (see above). Owner wants native display. Review against Samsung done (`docs/native-display-review.md`): panel commands, mode, rate, reset, PLL match; C-PHY timings + drive tuning differed (fixed 9021), 60 ms LP-11 wait added (9022). simpledrm votes interconnect + MMCX (9018/9019). Idle CPU fixed (9017). | **Owner's go-ahead** for a short watched native test (plan in the review doc); the app's refusal is lifted only for that run. Brightness follows. |
 | 6 | Suspend / shutdown | Suspend disabled. Owner: power key restarted the tablet (GNOME 'interactive' powers off at once on the lock/login screen; with USB power that's a restart). Power key now does nothing. GNOME power-off works but restarts on USB power. | Owner wants power key → suspend: needs a watched s2idle test. Check whether the bootloader passes androidboot.mode=charger after power-off on USB (report: boot-mode) and stay off in that case. |
-| 7 | Cameras | ✅ picture; front upright (owner); rear was upside down, now 0° (9025) | Owner: confirm rear |
+| 7 | Cameras | Pictures; front upright; rear 0° (9025). Owner: red shows as blue. Sensor Bayer orders are self-consistent (s5k-tab checked against references on the S7+, s5k3m5 crop starts even), so suspect the software ISP / RGB format naming to the app. | Ask owner: all cameras or rear only, which app. |
 | 8 | CPU name | ✅ shown in Settings → About (owner) | - |
 | 9 | S Pen | Digitizer answers (LDO13 supply, 9015) | Owner doesn't have the pen now |
 | 10 | Auto-rotate / brightness | ✅ auto-rotate works (owner); light sensor bridge up | Auto-brightness needs brightness (item 5) |
