@@ -88,10 +88,6 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
 - **Native display:** I compared our driver with Samsung's (docs/native-display-review.md) and
   fixed three differences (PHY timings, PHY drive tuning, start-up wait). It needs a short test
   with you watching the screen. Say if and when you're ready; nothing runs without you.
-- **Artifacts (13:10, still there after the 13:04 fix):** do they move with the picture (rotate
-  with the screen, hidden under a window), or stay fixed on the glass? Fixed on the glass =
-  LCD image retention, likely from ~2 h of the native-display test's panel settings; normally
-  fades with the tablet switched off for a few hours.
 - **Check after the 13:04 update** (framebuffer display, you're logged in): is the corruption at
   the logo and screen edges gone? Is auto-rotate right in all four directions now? Do the
   speakers play, and is "Speakers" the output in Settings → Sound? Brightness can't work until
@@ -293,10 +289,7 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
   but the microphone PCM (hw:S7,1) fails hw_params (EINVAL), and one failing device makes
   PipeWire drop the whole profile. Mic taken out of the profile for now; speakers to confirm.
   Mic capture to debug separately.
-
-
 - 14:50 **Speakers sink exists and is default** after the mic came out of UCM (wpctl in the report).
 - 15:30 Native display reviewed offline against Samsung's driver: commands, mode, link rate,
   reset, PLL identical; C-PHY timings and drive tuning differed (9021), 60 ms LP-11 wait
   missing (9022). Native display still refused by the app; test waits for the owner.
-\n
