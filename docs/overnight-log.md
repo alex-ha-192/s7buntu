@@ -3,6 +3,13 @@
 ## Summary (kept up to date)
 
 ### Works now (confirmed on the tablet)
+- **Kernel-only update end to end (07:50)**: installer flash, modules into Fedora, automatic
+  restart into Download Mode from the installer (PON 0x15 confirmed), final flash, Fedora boots.
+- Wi-Fi: wlp1s0 up, scans 20+ networks. Bluetooth: hci0 powered with the tablet's own address.
+- Firstboot on Fedora: DSP/GPU firmware, speaker firmware (split vendor), calibration (4 amps),
+  BT/Wi-Fi addresses, sensor files (board revision 7). adsp/cdsp/slpi running.
+- GPU sqe/gmu firmware loads (compressed firmware). Sensor DSP: ssc-gyro/magn/compass/light.
+- Cameras found: s5k3m5 rear + dw9807 focus, two s5k-tab (front, ultrawide).
 - Installer/test-boot shell answers over USB (ping, telnet, s7tool).
 
 ### Done but not yet confirmed on the tablet
@@ -170,4 +177,20 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
   would have mounted ext4 without `noload`. Fixed: pieces joined by a read-only device-mapper
   device, filesystem detected from the superblock. `firmware/cs35l40-spk-dsp1-spk-prot.*` and
   `etc/sensors` confirmed there. Package rebuilt (07:46).
+- 07:50 Kernel-only update completed without buttons after the first visit (see summary).
+- 07:52 **Owner: logging in returns to the login screen.** Cause: `/` and `/etc` (and all overlay
+  files) owned by uid 1000. The initramfs kept the build user's uid (`INITRAMFS_ROOT_UID 0`
+  maps nothing) and `/init`'s `cp -a` copied it onto the system. systemd-tmpfiles then refused
+  `/tmp/.X11-unix` ("unsafe path transition"), the GDM greeter created it as its own user, the
+  user's Xwayland refused it and gnome-shell aborted. Fixed in build.sh and `/init` (copy is made
+  root-owned first, which also repairs this install). Also a security fix: overlay scripts run
+  as root were writable by the user.
+- 07:57 Update to deliver it: Fedora's `REBOOT download` failed: `systemctl reboot download` is
+  refused ("Too many arguments"); fixed to `--reboot-argument=download`, but the running system
+  has the old script, so this round needs the buttons. Also fixed: auto-rotate (`uinput` not
+  loaded), systemd-repart failing every boot (masked on Fedora), snd-seq missing.
+- Sound: card driver loads, amps probe, ADSP up, but no card and no error; diag report now
+  includes ASoC components and supplier state to find what it waits for.
+- GPU zap rejected (-22) at 7 s, before firstboot copied this tablet's own zap; to check next boot.
+- Clock: RTC says 1970 (no network time yet); to look at.
 
