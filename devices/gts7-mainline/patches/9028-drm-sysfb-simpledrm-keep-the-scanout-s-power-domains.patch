@@ -1,0 +1,38 @@
+From ddfecfbac26824f00d1c35318a8e418f393230aa Mon Sep 17 00:00:00 2001
+From: s7buntu <s7buntu@localhost>
+Date: Wed, 2 Dec 2026 17:16:13 +0000
+Subject: [PATCH] drm/sysfb: simpledrm: keep the scanout's power domains
+ through system suspend
+
+On the Galaxy Tab S7 the bootloader's display engine keeps scanning out
+the framebuffer. In s2idle's noirq phase genpd powered off the
+framebuffer's domains (MMCX and the MDSS GDSC), and the tablet restarted
+about 0.1 ms later (pstore console log). Mark the attached domain
+devices as syscore devices so system suspend leaves them alone.
+---
+ drivers/gpu/drm/sysfb/simpledrm.c | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+
+diff --git a/drivers/gpu/drm/sysfb/simpledrm.c b/drivers/gpu/drm/sysfb/simpledrm.c
+index 7e3f3508f..449c2c186 100644
+--- a/drivers/gpu/drm/sysfb/simpledrm.c
++++ b/drivers/gpu/drm/sysfb/simpledrm.c
+@@ -599,6 +599,15 @@ static int simpledrm_device_attach_genpd(struct simpledrm_device *sdev)
+ 							 DL_FLAG_RPM_ACTIVE);
+ 		if (!sdev->pwr_dom_links[i])
+ 			drm_warn(&sdev->sysfb.dev, "failed to link power-domain %d\n", i);
++
++		/*
++		 * The firmware's display engine keeps scanning out the framebuffer
++		 * through system suspend; nothing here can stop or restart it. If
++		 * genpd powered these domains off in the noirq phase, the scanout
++		 * would lose power mid-transfer (on the Galaxy Tab S7 that restarts
++		 * the SoC). Leave them out of system suspend.
++		 */
++		dev_pm_syscore_device(sdev->pwr_dom_devs[i], true);
+ 	}
+ 
+ 	return devm_add_action_or_reset(dev, simpledrm_device_detach_genpd, sdev);
+-- 
+2.56.1
+
