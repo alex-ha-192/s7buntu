@@ -55,22 +55,16 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
 - Docs (CLAUDE.md, bring-up.md) once results are in.
 
 ### Needs me (exact actions, in order)
-- **Commits stopped at 02:36: GPG wants your passphrase.** This repo signs commits
-  (`commit.gpgsign = true`) and the agent's cached passphrase expired; I didn't turn signing
-  off. Everything up to 830d277 is pushed. Later changes wait in the working tree. To unblock:
-  run `echo test | gpg --clearsign >/dev/null` in a terminal once and enter the passphrase.
-  Then I can commit and push the rest.
-- **The tablet is stuck in a fastboot screen since 01:32** (USB shows `18d1:d00d Google Android`,
-  serial R52R70AZS4T; it doesn't answer fastboot commands). Nothing was written to it.
-  Best way out, with the USB cable plugged into the PC:
+- **Download Mode once more (waiting since 08:16).** The kernel-only update with the login fix,
+  sound fix and clock is running on the PC and waits for the tablet in Download Mode. Fedora's
+  own "restart into Download Mode" had a bug (fixed in this update), so this time it needs the
+  buttons. With the USB cable plugged into the PC:
   1. Hold **Power + Volume Down** until the screen goes black (~10 s).
   2. Straight away hold **Volume Up + Volume Down** until the blue warning screen appears.
-  3. Press **Volume Up** once: Download Mode.
-  From there I can test-boot the new kernel, which can restart into Download Mode by itself,
-  so no more buttons after that. (If you only do step 1, it boots the old installer kernel
-  that is in BOOT now, which can't reach Download Mode without the buttons.)
-
----
+  3. Press **Volume Up** once.
+  The update finishes by itself and Fedora starts; then try logging in.
+- **Clock:** connect Wi-Fi once in GNOME so the clock syncs; from then on it is kept across
+  restarts (saved offset on top of the tablet's RTC).
 
 ## Timeline
 
@@ -194,3 +188,11 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
 - GPU zap rejected (-22) at 7 s, before firstboot copied this tablet's own zap; to check next boot.
 - Clock: RTC says 1970 (no network time yet); to look at.
 
+
+- 08:10 Clock: ported the S7+ RTC offset (counter read-only, offset saved after NTP sync,
+  restored early at boot); works with chronyd and timesyncd.
+- 08:14 **Sound card cause found:** the card's DisplayPort link names the DP controller, which
+  is inside MDSS, and MDSS is off with the bootloader framebuffer. The card waited forever for
+  that codec, silently. Patch 9014 drops the link in the framebuffer variant. The mic codec
+  (VA macro) module was never loaded; audio-up loads it now.
+- 08:16 Update restarted with all of the above; waits for Download Mode (buttons, see Needs me).
