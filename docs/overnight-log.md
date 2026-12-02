@@ -3,6 +3,12 @@
 ## Summary (kept up to date)
 
 ### Works now (confirmed on the tablet)
+- **Kernel-only update fully without buttons (10:46):** Fedora restarts itself into Download Mode.
+- **Native display (10:47):** MDSS drives the NT36523 over both DSI links, backlight device
+  `ae94000.dsi.0` (0-382), GNOME composited on the Adreno (`GPU /dev/dri/card1 selected
+  primary`), CPU 94% idle after boot. With the EDID (patch 9016) GNOME's brightness code no
+  longer fails. Picture quality and the brightness slider: owner to confirm.
+- UCM profile found (no "use case configuration" error since 10:54); speaker routing set.
 - **GNOME login (10:35):** user session started and stayed up (no gnome-shell crash), no more
   "unsafe path transition" from systemd-tmpfiles.
 - **S Pen digitizer answers (10:35):** "W90xx fw 405b, range 23585x14741, pressure 4095, tilt
@@ -63,12 +69,10 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
 - Docs (CLAUDE.md, bring-up.md) once results are in.
 
 ### Needs me (exact actions, in order)
-- **Say when I may restart the tablet** for the next kernel-only update (sound routing, report
-  additions). It now restarts into Download Mode by itself, no buttons, but it ends your GNOME
-  session, so I'm not doing it while you might be using it.
-- **Clock:** connect Wi-Fi once in GNOME so the clock syncs; from then on it is kept across
-  restarts.
-- **Try the S Pen** on the screen: does the cursor follow the tip, in landscape?
+- **Log in and check (since 10:55):** brightness slider and keys; sound from the speakers (and
+  that Settings → Sound shows "Speakers" as the output); auto-rotate in all four directions; the
+  artifacts on switches and when maximising; typing stutter. Then I make the native display the
+  default for new installs.
 
 ## Timeline
 
@@ -222,4 +226,14 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
   Sound: UCM import fails with -2 (file not found; maybe Fedora lacks alsa-ucm's ucm.conf), so
   nothing routes MultiMedia1 to the speakers. audio-up now also sets the routing and amp
   controls itself (as on the S7+); the report gains UCM and PipeWire sections.
+- 10:40 Owner: auto-rotate 90 degrees clockwise off, display artifacts, no brightness, sound only
+  to the dummy output, TV offered as output, keyboard stutter. Speakers should be the default,
+  the TV may stay as an option; restart allowed.
+- 10:44 Fixes: accelerometer matrix (identity on the 11-inch); speakers/mic top WirePlumber
+  priority; audio-up sets the routing.
+- 10:46 Kernel-only update with `--native-display`, all automatic. Native display works (top).
+- 10:50 Found: UCM file name had spaces, which the initramfs list drops -> moved to
+  `conf.d/sm8250/sm8250.conf` gated on the card name (+ test). GNOME brightness failed on the
+  EDID-less panel (null vendor/product/serial) -> patch 9016 adds an EDID (edid-decode PASS).
+- 10:53 Update installed; both errors gone.
 
