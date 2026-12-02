@@ -1,0 +1,140 @@
+From 5677fb190889d39940e914421adfd30b70e9c4e5 Mon Sep 17 00:00:00 2001
+From: s7buntu <s7buntu@localhost>
+Date: Wed, 2 Dec 2026 01:24:29 +0000
+Subject: [PATCH] reboot: don't let a hung device shutdown freeze the restart
+
+On the Galaxy Tab S7 (SM-T870) under Fedora, 'systemctl reboot bootloader'
+stopped right after 'sd 0:0:0:0: [sda] Synchronizing SCSI cache': one of
+the later device ->shutdown() calls never returned and the tablet sat on
+a frozen screen until it was forced off with the buttons.
+
+Arm a timer around device_shutdown(). If it has not finished after
+reboot.reboot_watchdog_secs (default 20, 0 disables), log the device it
+is stuck on and call machine_restart()/machine_power_off() directly. The
+reboot notifiers (reboot-mode: IMEM and PON) have already run, so a
+restart into the bootloader still reaches Download Mode.
+---
+ drivers/base/core.c |  6 ++++++
+ kernel/reboot.c     | 50 +++++++++++++++++++++++++++++++++++++++++++--
+ 2 files changed, 54 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/base/core.c b/drivers/base/core.c
+index 4c0c37399..8cf3e866c 100644
+--- a/drivers/base/core.c
++++ b/drivers/base/core.c
+@@ -4869,6 +4869,9 @@ int device_change_owner(struct device *dev, kuid_t kuid, kgid_t kgid)
+ 	return error;
+ }
+ 
++/* The device device_shutdown() is working on, for the reboot watchdog */
++const char *device_shutdown_current;
++
+ /**
+  * device_shutdown - call ->shutdown() on each device to shutdown.
+  */
+@@ -4905,6 +4908,8 @@ void device_shutdown(void)
+ 		list_del_init(&dev->kobj.entry);
+ 		spin_unlock(&devices_kset->list_lock);
+ 
++		device_shutdown_current = dev_name(dev);
++
+ 		/* hold lock to avoid race with probe/release */
+ 		if (parent)
+ 			device_lock(parent);
+@@ -4933,6 +4938,7 @@ void device_shutdown(void)
+ 		if (parent)
+ 			device_unlock(parent);
+ 
++		device_shutdown_current = NULL;
+ 		put_device(dev);
+ 		put_device(parent);
+ 
+diff --git a/kernel/reboot.c b/kernel/reboot.c
+index 5b9691f45..87565e79a 100644
+--- a/kernel/reboot.c
++++ b/kernel/reboot.c
+@@ -14,12 +14,14 @@
+ #include <linux/kexec.h>
+ #include <linux/kmod.h>
+ #include <linux/kmsg_dump.h>
++#include <linux/moduleparam.h>
+ #include <linux/rcupdate.h>
+ #include <linux/reboot.h>
+ #include <linux/sched/signal.h>
+ #include <linux/suspend.h>
+ #include <linux/syscalls.h>
+ #include <linux/syscore_ops.h>
++#include <linux/timer.h>
+ #include <linux/uaccess.h>
+ 
+ /*
+@@ -107,12 +109,56 @@ void emergency_restart(void)
+ }
+ EXPORT_SYMBOL_GPL(emergency_restart);
+ 
++/*
++ * S7-buntu: on the Galaxy Tab S7, one driver's shutdown can hang forever, which
++ * leaves the tablet on a frozen screen until the user forces a restart. If
++ * device_shutdown() has not finished after reboot_watchdog_secs, log the device
++ * it is stuck on and restart (or power off) anyway. The reboot notifiers have
++ * already run, so the reboot mode (e.g. "bootloader") is still honoured.
++ */
++extern const char *device_shutdown_current;	/* drivers/base/core.c */
++
++static unsigned int reboot_watchdog_secs = 20;
++module_param(reboot_watchdog_secs, uint, 0644);
++
++static char reboot_watchdog_cmd[64];
++static bool reboot_watchdog_has_cmd;
++static struct timer_list reboot_watchdog;
++
++static void reboot_watchdog_fire(struct timer_list *t)
++{
++	pr_emerg("reboot: device shutdown stuck for %u s at %s, forcing the %s\n",
++		 reboot_watchdog_secs, device_shutdown_current ?: "(unknown)",
++		 system_state == SYSTEM_RESTART ? "restart" : "power-off");
++	nbcon_cpu_emergency_enter();
++	printk_trigger_flush();
++	kmsg_dump(KMSG_DUMP_EMERG);
++	if (system_state == SYSTEM_RESTART)
++		machine_restart(reboot_watchdog_has_cmd ? reboot_watchdog_cmd : NULL);
++	else
++		machine_power_off();
++}
++
++static void device_shutdown_watched(char *cmd)
++{
++	if (reboot_watchdog_secs) {
++		reboot_watchdog_has_cmd = cmd != NULL;
++		if (cmd)
++			strscpy(reboot_watchdog_cmd, cmd, sizeof(reboot_watchdog_cmd));
++		timer_setup(&reboot_watchdog, reboot_watchdog_fire, 0);
++		mod_timer(&reboot_watchdog, jiffies + reboot_watchdog_secs * HZ);
++	}
++	device_shutdown();
++	if (reboot_watchdog_secs)
++		timer_delete_sync(&reboot_watchdog);
++}
++
+ void kernel_restart_prepare(char *cmd)
+ {
+ 	blocking_notifier_call_chain(&reboot_notifier_list, SYS_RESTART, cmd);
+ 	system_state = SYSTEM_RESTART;
+ 	usermodehelper_disable();
+-	device_shutdown();
++	device_shutdown_watched(cmd);
+ }
+ 
+ /**
+@@ -315,7 +361,7 @@ static void kernel_shutdown_prepare(enum system_states state)
+ 		(state == SYSTEM_HALT) ? SYS_HALT : SYS_POWER_OFF, NULL);
+ 	system_state = state;
+ 	usermodehelper_disable();
+-	device_shutdown();
++	device_shutdown_watched(NULL);
+ }
+ /**
+  *	kernel_halt - halt the system
+-- 
+2.56.1
+

@@ -1,0 +1,41 @@
+From 93aa0527108b27a31438cca1168d10edae777ac9 Mon Sep 17 00:00:00 2001
+From: s7buntu <s7buntu@localhost>
+Date: Wed, 2 Dec 2026 01:40:38 +0000
+Subject: [PATCH] arm64: dts: qcom: gts7xlwifi: add the Samsung download reboot
+ mode
+
+'reboot bootloader' (IMEM 0x77665500, PON 0x02) starts the Qualcomm ABL
+fastboot mode on the Tab S7, not Samsung's Download Mode, as tested on
+an SM-T870. Samsung kernels use a separate 'download' reason: PON
+restart reason 0x21 (PON_RESTART_REASON_DOWNLOAD) and IMEM restart
+reason 0x12345671. Add it, so 'reboot download' reaches Download Mode
+and the S7-buntu app can flash without the button combination.
+---
+ arch/arm64/boot/dts/qcom/sm8250-samsung-gts7xlwifi.dts | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7xlwifi.dts b/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7xlwifi.dts
+index 15fe60371..b16ef6db4 100644
+--- a/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7xlwifi.dts
++++ b/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7xlwifi.dts
+@@ -162,6 +162,8 @@ pogo_vdd: pogo-vdd-regulator {
+ &pon {
+ 	mode-recovery = <0x01>;
+ 	mode-bootloader = <0x02>;
++	/* Samsung PON_RESTART_REASON_DOWNLOAD */
++	mode-download = <0x21>;
+ };
+ 
+ &soc {
+@@ -176,6 +178,8 @@ reboot-mode {
+ 			mask = <0xffffffff>;
+ 			mode-recovery = <0x77665502>;
+ 			mode-bootloader = <0x77665500>;
++			/* Samsung Download Mode ("bootloader" is Qualcomm fastboot) */
++			mode-download = <0x12345671>;
+ 		};
+ 	};
+ };
+-- 
+2.56.1
+
