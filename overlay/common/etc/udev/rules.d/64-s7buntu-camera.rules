@@ -1,0 +1,6 @@
+# S7-buntu: libcamera's software ISP allocates its buffers from the DMA heaps;
+# give the logged-in user access (PipeWire runs as that user).
+# From 64-gts7xl-camera.rules of the Galaxy Tab S7+ mainline project
+# (https://github.com/JeyKul/gts7xl-mainline, MIT), with uaccess instead of the
+# video group, which desktop users aren't in on Fedora.
+SUBSYSTEM=="dma_heap", TAG+="uaccess"

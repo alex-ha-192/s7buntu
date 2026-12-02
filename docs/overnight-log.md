@@ -28,6 +28,10 @@
   (read-only), board revision from the bootloader's original arguments in
   `/proc/device-tree/chosen/bootargs` (our forced command line drops it from /proc/cmdline).
   The accelerometer mount matrix is the S7+'s; to check on the 11".
+- Cameras: Samsung's tree for every 11-inch revision includes the S7+'s own camera file
+  (`camera_sensor_gts7xl_r01.dtsi`), so our kernel already describes the right sensors
+  (s5k3m5 rear, s5k5e9 ultrawide, s5k4ha front). Added libcamera tuning files, CPU debayer for
+  user services (PipeWire/GNOME Camera) and DMA-heap access for the logged-in user.
 
 ### Left to do, and why
 - Everything in the overnight list; in progress.
@@ -111,3 +115,8 @@
   h 84/2/30, v 26/1/7, 120 Hz, C-PHY 3 trios, reset 0/12 1/12 0/12 1/12 ms. Our driver: same.
 - 02:10 Sensor port (see summary). firstboot runs on every boot and skips finished steps, so
   the installed Fedora picks it up with the next kernel-only update.
+- 02:15 CI: five pushes had started five parallel 50-min builds; an older one finishing last
+  would have published an older kernel. Cancelled the superseded ones and added a concurrency
+  group (newest push wins).
+- 02:20 Cameras (see summary).
+
