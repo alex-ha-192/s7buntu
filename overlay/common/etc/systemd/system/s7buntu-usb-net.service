@@ -1,0 +1,13 @@
+[Unit]
+Description=S7-buntu: USB network link to the PC (172.16.42.1)
+After=systemd-udevd.service sys-kernel-config.mount
+Wants=sys-kernel-config.mount
+
+[Service]
+Type=simple
+ExecStart=/usr/libexec/s7buntu/usb-net
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

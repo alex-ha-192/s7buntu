@@ -1,0 +1,12 @@
+[Unit]
+Description=S7-buntu: read-only diagnostics over the USB link
+
+[Socket]
+# Only on the USB link; FreeBind lets it listen before usb0 has its address
+ListenStream=172.16.42.1:7072
+FreeBind=yes
+Accept=yes
+MaxConnections=4
+
+[Install]
+WantedBy=sockets.target

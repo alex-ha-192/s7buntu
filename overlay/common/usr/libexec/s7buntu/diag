@@ -1,0 +1,73 @@
+#!/bin/bash
+# S7-buntu diagnostics over the USB link (s7buntu-diag.socket, 172.16.42.1:7072).
+# One request line per connection; there is no shell and nothing is written:
+#   HELLO                 {"ok":true,"mode":"system",...}
+#   REPORT                text report of this boot (hardware, services, logs)
+#   JOURNAL               the whole journal of this boot, as text
+#   JOURNAL-PREV          the whole journal of the previous boot
+#   REBOOT download       {"ok":true}, then restart into Samsung's Download Mode
+# Used by tools/s7-report.py and the S7-buntu app (reboot-download).
+export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
+read -r -t 10 line || exit 0
+line=${line%$'\r'}
+
+json_str() { printf '%s' "$1" | tr -d '"\\\n'; }
+
+hello() {
+	. /etc/os-release 2>/dev/null
+	printf '{"ok":true,"mode":"system","kernel":"%s","installed":"%s","overlay":"%s","uptime":"%s"}\n' \
+		"$(uname -r)" "$(json_str "${ID:-}")" \
+		"$(json_str "$(cat /var/lib/s7buntu/overlay 2>/dev/null)")" \
+		"$(cut -d' ' -f1 /proc/uptime)"
+}
+
+s() { echo; echo "===== $*"; }
+report() {
+	s uname; uname -a; cat /proc/cmdline; grep PRETTY_NAME /etc/os-release
+	s uptime; uptime; cat /proc/loadavg
+	s s7buntu; ls -l /var/lib/s7buntu; for f in /var/lib/s7buntu/*.log /run/s7buntu/*.log; do
+		[ -f "$f" ] && { echo "--- $f"; tail -n 200 "$f"; }; done
+	s failed-units; systemctl --failed --no-pager
+	s jobs; systemctl list-jobs --no-pager
+	s s7buntu-units; systemctl status --no-pager 's7buntu-*' 2>&1 | head -n 120
+	s top; top -b -n 2 -d 2 -w 200 | awk '/^top -/{n++} n==2' | head -n 40
+	s interrupts; cat /proc/interrupts
+	s remoteproc; for r in /sys/class/remoteproc/*; do echo "$r $(cat $r/name) $(cat $r/state) $(cat $r/firmware 2>/dev/null)"; done
+	s firmware-failures; journalctl -b -k --no-pager -o cat | grep -iE "firmware|\.mbn|\.fw|\.bin|\.tlv" | grep -iE "fail|error|unable" | sort | uniq -c | sort -rn | head -n 60
+	s drm; for c in /sys/class/drm/card*; do echo "$c $(cat $c/device/uevent 2>/dev/null | grep -E 'DRIVER|OF_NAME' | tr '\n' ' ') status=$(cat $c/status 2>/dev/null) enabled=$(cat $c/enabled 2>/dev/null)"; done
+	ls -l /dev/dri; ls /sys/class/backlight; for b in /sys/class/backlight/*; do echo "$b $(cat $b/brightness)/$(cat $b/max_brightness)"; done
+	s gpu; cat /sys/class/devfreq/*gpu*/cur_freq 2>/dev/null; journalctl -b --no-pager -o cat _COMM=gnome-shell | grep -iE "renderer|gpu|egl|kms|drm|llvmpipe" | head -n 40
+	s cpufreq; for p in /sys/devices/system/cpu/cpufreq/policy*; do echo "$p $(cat $p/scaling_cur_freq) $(cat $p/scaling_governor)"; done
+	s thermal; for t in /sys/class/thermal/thermal_zone*; do echo "$(cat $t/type) $(cat $t/temp)"; done
+	s power; for p in /sys/class/power_supply/*; do echo "--- $p"; cat $p/uevent; done
+	s sleep; cat /sys/power/mem_sleep /sys/power/state; cat /sys/power/suspend_stats/* 2>/dev/null | head -n 20
+	s network; ip -br addr; ip -br link; nmcli -t dev 2>&1; nmcli -t -f SSID,SIGNAL,SECURITY dev wifi list 2>&1 | head -n 30; rfkill 2>&1
+	s bluetooth; btmgmt info 2>&1 | head -n 40; ls /sys/class/bluetooth
+	s audio; cat /proc/asound/cards; ls /dev/snd; aplay -l 2>&1; arecord -l 2>&1
+	runuser -u "$(loginctl list-users --no-legend 2>/dev/null | awk '$2!="gdm"{print $2; exit}')" -- \
+		env XDG_RUNTIME_DIR=/run/user/$(loginctl list-users --no-legend 2>/dev/null | awk '$2!="gdm"{print $1; exit}') \
+		wpctl status 2>&1 | head -n 80
+	s input; cat /proc/bus/input/devices
+	s iio; for d in /sys/bus/iio/devices/iio:device*; do echo "$d $(cat $d/name)"; done
+	s video; for v in /sys/class/video4linux/*; do echo "$v $(cat $v/name)"; done
+	s i2c; ls -l /sys/bus/i2c/devices
+	s modules; lsmod
+	s pstore; ls -l /sys/fs/pstore /var/lib/systemd/pstore 2>&1
+	s deferred; cat /sys/kernel/debug/devices_deferred 2>/dev/null
+	s kernel-log; journalctl -b -k --no-pager -o short-monotonic
+	s warnings; journalctl -b -p warning --no-pager -o short-monotonic | tail -n 600
+}
+
+case "$line" in
+HELLO) hello ;;
+REPORT) report 2>&1 ;;
+JOURNAL) journalctl -b 0 --no-pager -o short-monotonic 2>&1 ;;
+JOURNAL-PREV) journalctl -b -1 --no-pager -o short-monotonic 2>&1 ;;
+"REBOOT download")
+	echo '{"ok":true}'
+	logger -t s7buntu-diag "restart into Download Mode requested over USB"
+	systemctl --no-block reboot download
+	;;
+*) echo '{"ok":false,"error":"unknown request"}' ;;
+esac
+exit 0

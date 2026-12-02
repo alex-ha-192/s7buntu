@@ -1,0 +1,54 @@
+#!/bin/bash
+# S7-buntu: USB network link to the PC, the same one the installer offers:
+# the tablet is 172.16.42.1 and hands the PC 172.16.42.2. No route and no DNS
+# are offered, so the PC never sends its own traffic through the tablet.
+# On it: the read-only diagnostics socket (s7buntu-diag.socket, port 7072).
+set -u
+G=/sys/kernel/config/usb_gadget/s7
+IP=172.16.42.1
+RUN=/run/s7buntu
+mkdir -p $RUN
+
+modprobe -q libcomposite 2>/dev/null
+mountpoint -q /sys/kernel/config || mount -t configfs configfs /sys/kernel/config
+
+if [ ! -d $G/functions/ncm.usb0 ]; then
+	mkdir -p $G/strings/0x409 $G/configs/c.1/strings/0x409
+	echo 0x1d6b > $G/idVendor          # Linux Foundation
+	echo 0x0104 > $G/idProduct         # Multifunction Composite Gadget
+	echo S7-buntu > $G/strings/0x409/manufacturer
+	echo "S7-buntu tablet" > $G/strings/0x409/product
+	tr -d '\0' < /proc/device-tree/serial-number > $G/strings/0x409/serialnumber 2>/dev/null || \
+		echo s7buntu > $G/strings/0x409/serialnumber
+	echo system > $G/configs/c.1/strings/0x409/configuration
+	mkdir $G/functions/ncm.usb0
+	ln -s $G/functions/ncm.usb0 $G/configs/c.1/
+fi
+
+# The UDC appears once the USB PHYs and the Type-C controller have probed
+udc=
+for i in $(seq 1 240); do
+	udc=$(ls /sys/class/udc 2>/dev/null | head -n1)
+	[ -n "$udc" ] && break
+	sleep 0.5
+done
+[ -n "$udc" ] || { echo "no USB device controller"; exit 1; }
+if [ -z "$(cat $G/UDC 2>/dev/null)" ]; then
+	# The MAX77705 data switch has to point at the SoC
+	[ -e /dev/i2c-0 ] && /usr/libexec/s7buntu/usbroute
+	for _ in $(seq 1 10); do
+		echo "$udc" > $G/UDC 2>/dev/null && break
+		sleep 1
+	done
+fi
+dev=$(cat $G/functions/ncm.usb0/ifname 2>/dev/null)
+[ -n "$dev" ] && [ "$dev" != "(unnamed net_device)" ] || dev=usb0
+for _ in $(seq 1 20); do ip link show "$dev" >/dev/null 2>&1 && break; sleep 0.5; done
+ip addr replace $IP/24 dev "$dev"
+ip link set "$dev" up
+echo "USB network up on $udc ($dev, $IP)"
+exec dnsmasq --keep-in-foreground --conf-file=/dev/null --port=0 \
+	--interface="$dev" --bind-interfaces --except-interface=lo \
+	--dhcp-range=172.16.42.2,172.16.42.2,255.255.255.0,1h \
+	--dhcp-option=3 --dhcp-option=6 --dhcp-authoritative \
+	--dhcp-leasefile=$RUN/usb-net.leases --pid-file=

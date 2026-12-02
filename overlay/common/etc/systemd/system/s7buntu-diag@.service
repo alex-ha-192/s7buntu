@@ -1,0 +1,15 @@
+[Unit]
+Description=S7-buntu diagnostics request
+CollectMode=inactive-or-failed
+
+[Service]
+ExecStart=/usr/libexec/s7buntu/diag
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+RuntimeMaxSec=300
+# Reads the system; the only change it can make is a restart into Download Mode
+ProtectSystem=full
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes

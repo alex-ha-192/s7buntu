@@ -1,0 +1,3 @@
+# S7-buntu units stay enabled when the distribution applies its presets
+# (Fedora runs "systemctl preset-all" on first boot with "disable *")
+enable s7buntu-*
