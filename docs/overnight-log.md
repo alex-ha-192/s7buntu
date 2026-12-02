@@ -87,7 +87,7 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
   killed fastboot mid-transfer; after that the bootloader stopped accepting any USB OUT data
   (fastboot getvar/reboot time out; USB reset and a raw usbfs drain didn't help).
   Lesson: on this tablet "bootloader" = fastboot. Samsung's Download Mode is a separate
-  "download" reason that our device tree didn't define. (Corrected at 02:30 from Samsung's
+  "download" reason that our device tree didn't define. (Corrected at 02:04 from Samsung's
   SM8250 source, `sec_debug.c`: "download" = PON reason **0x15**, IMEM left at "reboot"
   0x77665501. My first guess from memory, PON 0x21 / IMEM 0x12345671, was from older
   Samsung kernels; it never reached the tablet.)
@@ -95,7 +95,7 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
   test kernels. Not used: your rules allow flashing only through the app. Your call whether
   the app should learn it.
 
-- 01:40-02:00 While the tablet is stuck: ported the S7+ bring-up (see summary), wrote
+- 01:40-01:48 While the tablet is stuck: ported the S7+ bring-up (see summary), wrote
   patches 9008 (card name) and 9009 (cpuinfo model name, from a `cpu-model-name` DT
   property; GNOME's About page reads `model name` via libgtop). Suspend disabled.
   Baseline from the Fedora journals (boot 0 = the reboot-to-bootloader boot, boot -1 = the
@@ -120,7 +120,7 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
     forces the restart after 20 s and logs the stuck device.
   - The ramoops text has random bit flips (ECC off); readable enough.
 
-- 01:50-02:05 (tablet still in fastboot) S Pen: Samsung's tree for the 11-inch (LineageOS mirror,
+- 01:48-01:56 (tablet still in fastboot) S Pen: Samsung's tree for the 11-inch (LineageOS mirror,
   `input_gts7l_common.dtsi`) has the same chip (W9021), bus, IRQ 136, PDCT 7, FWE 6 and supply
   GPIO 26 as our DT, so the -ENXIO isn't wiring. Leads for the tablet: `i2cdetect -y 17`
   (0x56 vs 0x09), FWE level, longer power-up delay (the driver now retries the query for ~1 s).
@@ -129,15 +129,15 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
   gnome-shell drawing with llvmpipe on simpledrm.
 - Native display, Samsung `dsi_panel_NT36523_PPA957DB1_wqxga_video.dtsi`: 800x2560 per link,
   h 84/2/30, v 26/1/7, 120 Hz, C-PHY 3 trios, reset 0/12 1/12 0/12 1/12 ms. Our driver: same.
-- 02:10 Sensor port (see summary). firstboot runs on every boot and skips finished steps, so
+- 01:59 Sensor port (see summary). firstboot runs on every boot and skips finished steps, so
   the installed Fedora picks it up with the next kernel-only update.
-- 02:15 CI: five pushes had started five parallel 50-min builds; an older one finishing last
+- 02:00 CI: five pushes had started five parallel 50-min builds; an older one finishing last
   would have published an older kernel. Cancelled the superseded ones and added a concurrency
   group (newest push wins).
-- 02:20 Cameras (see summary).
-- 02:30 Checked the Download Mode values against Samsung's SM8250 source (LineageOS mirror of
+- 02:02 Cameras (see summary).
+- 02:04 Checked the Download Mode values against Samsung's SM8250 source (LineageOS mirror of
   Samsung's kernel): "download" is PON 0x15, not 0x21; fixed 9007 before it reached the tablet.
-- 02:45 CLAUDE.md updated (overnight work, fastboot gotcha). UFS log spam: the baseline's
+- 02:07 CLAUDE.md updated (overnight work, fastboot gotcha). UFS log spam: the baseline's
   `idn 31 ... err -22` is dCurWriteBoosterBufferSize (0x1f), read at every runtime suspend;
   9013 stops after the first rejection.
 
