@@ -152,3 +152,13 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
 - 03:15 GPG unlocked; log committed. AppImage rebuilt. A watcher runs the kernel-only update (build/kernel package, through 9013) as soon as Download Mode appears.
 - 03:42 Tablet still in fastboot; waiting for the button steps in "Needs me".
 - 04:12 Still in fastboot; the kernel-only watcher waits until ~07:46.
+- 07:35 **Download Mode reached (buttons). The kernel-only update stopped before writing
+  anything.** It read the partition table with a restart (automatic re-entry), then looked
+  for Download Mode again while the tablet was still listed there, and Heimdall found
+  nothing. The tablet then booted the old installer kernel in BOOT. Fixed in the app:
+  kernel-only re-enters by itself only when Download Mode was reached over USB; re-entry
+  first waits for the tablet to leave Download Mode; the partition table is remembered per
+  model (Download Mode reports no USB serial, so the cache never applied) and was seeded from
+  this run's log; waiting for the USB link stops when Download Mode appears; a clear message
+  when Heimdall finds no tablet. 49 tests.
+

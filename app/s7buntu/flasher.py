@@ -196,6 +196,9 @@ def flash(images: dict[str, Path], progress: Callable[[str, int], None],
         if any("Failed to begin session" in t for t in tail) and not any(
                 t.startswith("Uploading") for t in tail):
             raise SessionRefused("The tablet refused a second Heimdall session.")
+        if any("Failed to detect compatible download-mode device" in t for t in tail):
+            raise FlashError("The tablet was not in Download Mode when Heimdall looked for it "
+                             "(nothing was written). Put it in Download Mode and try again.")
         raise FlashError("Heimdall reported an error while flashing (see the log). Check the "
                          "small text at the bottom of the tablet's screen: \"Custom Binary ... Blocked "
                          "by OEM Lock\" means the bootloader is still locked. The OEM unlocking switch "

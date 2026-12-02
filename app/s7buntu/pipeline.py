@@ -198,7 +198,7 @@ def _pit_cache_path(cache_dir: Path | None, serial: str) -> Path | None:
 
 def flash_boot(images: dict[str, Path], r: Reporter,
                reenter: Callable[[], bool] | None = None,
-               pit_cache: Path | None = None) -> None:
+               pit_cache: Path | None = None, device_id: str = "") -> None:
     """Flash BOOT/DTBO/VBMETA in Download Mode.
 
     reenter: sends the tablet back to Download Mode by itself (over its USB
@@ -207,11 +207,13 @@ def flash_boot(images: dict[str, Path], r: Reporter,
     with reenter the table is read in its own visit instead of asking the
     owner for the button combination.
     pit_cache: directory where the partition table is remembered per tablet
-    (by USB serial), so later updates need only one session.
+    (by USB serial), so later updates need only one session. Samsung's
+    Download Mode reports no serial, so it is then remembered per model
+    (device_id): BOOT and DTBO sizes come from the model's stock PIT.
     """
     r.stage("flash", "Checking the tablet's partition table")
     dev = flasher.find_download_mode()
-    cache = _pit_cache_path(pit_cache, getattr(dev, "serial", "") if dev else "")
+    cache = _pit_cache_path(pit_cache, (getattr(dev, "serial", "") if dev else "") or device_id)
     pit: dict[str, int] | None = None
     fresh_session = False
     if cache and cache.exists():
@@ -317,7 +319,8 @@ def kernel_only_update(plan: Plan, pkg: KernelPackage, r: Reporter,
                        ensure_download_mode: Callable[[str], None],
                        reenter: Callable[[], bool] | None = None,
                        pit_cache: Path | None = None,
-                       inst: Installer | None = None) -> str:
+                       inst: Installer | None = None,
+                       automatic: Callable[[], bool] = lambda: True) -> str:
     """Put a new kernel and its modules on the tablet, keeping the installed system.
 
     1. Boot this package's kernel in installer mode (skipped when it is already
@@ -327,7 +330,9 @@ def kernel_only_update(plan: Plan, pkg: KernelPackage, r: Reporter,
     initramfs re-applies its overlay on that boot, since its version changed.
 
     ensure_download_mode(text): returns once the tablet is in Download Mode
-    (automatically over USB, or by asking the owner). Returns the distribution.
+    (automatically over USB, or by asking the owner). automatic(): whether
+    it got there over USB, so reenter can send it back the same way.
+    Returns the distribution.
     """
     from . import tablet
     inst = inst or Installer()
@@ -340,7 +345,8 @@ def kernel_only_update(plan: Plan, pkg: KernelPackage, r: Reporter,
             r.log(f"installed system answers: {link.hello}")
         images = build_boot_images(replace(plan, test_boot=True, distro_family=""), pkg, r)
         ensure_download_mode("Starting the installer kernel")
-        flash_boot(images, r, reenter=reenter, pit_cache=pit_cache)
+        flash_boot(images, r, reenter=reenter if automatic() else None, pit_cache=pit_cache,
+                   device_id=plan.device.id)
     r.stage("connect", "Waiting for the installer over USB")
     hello = inst.wait(timeout=600, cancelled=r.cancelled)
     r.log(f"installer: {hello}")
@@ -363,5 +369,6 @@ def kernel_only_update(plan: Plan, pkg: KernelPackage, r: Reporter,
     except (OSError, InstallerError) as e:
         r.log(f"restart into Download Mode failed ({e})")
     ensure_download_mode("Flashing the kernel for normal boot")
-    flash_boot(images, r, reenter=reenter, pit_cache=pit_cache)
+    flash_boot(images, r, reenter=reenter if automatic() else None, pit_cache=pit_cache,
+               device_id=plan.device.id)
     return family

@@ -83,19 +83,6 @@ def probe(host: str = DEVICE_IP, timeout: float = 2) -> Link | None:
         return None
 
 
-def wait_for_link(timeout: float, cancelled: Callable[[], bool] = lambda: False,
-                  host: str = DEVICE_IP, poll: float = 2) -> Link | None:
-    end = time.monotonic() + timeout
-    while time.monotonic() < end:
-        if cancelled():
-            raise InterruptedError("cancelled")
-        link = probe(host)
-        if link:
-            return link
-        time.sleep(poll)
-    return None
-
-
 def request_download_mode(link: Link, host: str = DEVICE_IP) -> None:
     if link.mode == "installer":
         Installer(host, INSTALLER_PORT, timeout=10).reboot_download()
@@ -107,19 +94,43 @@ def enter_download_mode(log: Callable[[str], None] = lambda s: None,
                         cancelled: Callable[[], bool] = lambda: False,
                         link_timeout: float = 0, mode_timeout: float = 120,
                         host: str = DEVICE_IP,
-                        find: Callable[[], object] | None = None) -> bool:
+                        find: Callable[[], object] | None = None,
+                        leaving_timeout: float = 0) -> bool:
     """Restart the tablet into Download Mode over USB, without the buttons.
 
     Waits up to link_timeout for the tablet to answer on the USB link (it may
     still be booting), asks it to restart into Download Mode and waits up to
     mode_timeout for Download Mode. Returns False if the tablet can't be asked
     (nothing answers) or didn't arrive; the caller then falls back to the
-    owner's buttons.
+    owner's buttons. leaving_timeout: the tablet was just told to restart
+    from Download Mode; first wait up to this long for it to leave.
     """
     find = find or flasher.find_download_mode
-    if find():
+    if leaving_timeout > 0:
+        # Just told to restart (after a partition table read): it is still
+        # listed in Download Mode for a moment, and that must not count
+        end = time.monotonic() + leaving_timeout
+        while find():
+            if cancelled():
+                raise InterruptedError("cancelled")
+            if time.monotonic() >= end:
+                log("the tablet did not leave Download Mode")
+                return False
+            time.sleep(0.5)
+    elif find():
         return True
-    link = probe(host) if link_timeout <= 0 else wait_for_link(link_timeout, cancelled, host)
+    link = probe(host)
+    end = time.monotonic() + link_timeout
+    while not link and time.monotonic() < end:
+        # Still booting, or already on its way to Download Mode by itself
+        # (the installer was just told to restart there)
+        if cancelled():
+            raise InterruptedError("cancelled")
+        if find():
+            time.sleep(2)  # let the bootloader finish setting up USB
+            return True
+        time.sleep(2)
+        link = probe(host)
     if not link:
         return False
     log(f"tablet answers in {link.mode} mode ({link.hello.get('kernel', '?')}); "

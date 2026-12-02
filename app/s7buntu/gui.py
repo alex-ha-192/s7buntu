@@ -375,7 +375,8 @@ class Worker(pipeline.Reporter):
                 raise InterruptedError("cancelled")
 
     def reenter(self) -> bool:
-        return tablet.enter_download_mode(self.log, self.cancelled, link_timeout=300, mode_timeout=120)
+        return tablet.enter_download_mode(self.log, self.cancelled, link_timeout=300, mode_timeout=120,
+                                          leaving_timeout=60)
 
     def run(self):
         self.automatic = False
@@ -386,13 +387,15 @@ class Worker(pipeline.Reporter):
                 family = pipeline.kernel_only_update(
                     self.plan, pkg, self,
                     ensure_download_mode=lambda why: self.ensure_download_mode(why, link_timeout=300),
-                    reenter=self.reenter, pit_cache=fetch.cache_dir())
+                    reenter=self.reenter, pit_cache=fetch.cache_dir(),
+                    automatic=lambda: self.automatic)
                 self.b.finished.emit(True, f"kernel updated: {family}")
                 return
             images = pipeline.build_boot_images(self.plan, pkg, self)
             root = None if self.plan.test_boot else pipeline.prepare_root(self.plan, self)
             self.ensure_download_mode()
             pipeline.flash_boot(images, self, reenter=self.reenter if self.automatic else None,
+                                device_id=self.plan.device.id,
                                 pit_cache=fetch.cache_dir())
             if self.plan.test_boot:
                 hello = pipeline.test_boot(self)

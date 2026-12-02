@@ -85,7 +85,8 @@ class DownloadMode:
             time.sleep(1)
 
     def reenter(self) -> bool:
-        return tablet.enter_download_mode(self.rep.log, link_timeout=300, mode_timeout=120)
+        return tablet.enter_download_mode(self.rep.log, link_timeout=300, mode_timeout=120,
+                                          leaving_timeout=60)
 
 
 def main(argv=None):
@@ -202,7 +203,7 @@ def main(argv=None):
             dm = DownloadMode(rep)
             family = pipeline.kernel_only_update(
                 plan, pkg, rep, ensure_download_mode=lambda why: dm.ensure(why, link_timeout=300),
-                reenter=dm.reenter, pit_cache=fetch.cache_dir())
+                reenter=dm.reenter, pit_cache=fetch.cache_dir(), automatic=lambda: dm.automatic)
             print(f"\nKernel updated; the installed {family} system is starting.")
         elif a.cmd == "install":
             pkg = pipeline.get_kernel_package(plan, rep)
@@ -215,7 +216,7 @@ def main(argv=None):
             if not a.yes and input(question).lower() != "y":
                 return 1
             pipeline.flash_boot(images, rep, reenter=dm.reenter if dm.automatic else None,
-                                pit_cache=fetch.cache_dir())
+                                pit_cache=fetch.cache_dir(), device_id=plan.device.id)
             if plan.test_boot:
                 hello = pipeline.test_boot(rep)
                 print(f"\nTest boot passed: {hello.get('model')}, kernel {hello.get('kernel')}, "
