@@ -18,6 +18,9 @@ pre/*)
 	echo 1 > /sys/power/pm_print_times 2>/dev/null
 	echo 1 > /sys/power/pm_debug_messages 2>/dev/null
 	echo N > /sys/module/printk/parameters/console_suspend 2>/dev/null
+	# ("quiet" keeps info messages off the console, and so out of pstore)
+	cut -f1 /proc/sys/kernel/printk > $STATE/loglevel
+	echo 8 > /proc/sys/kernel/printk
 	# Under test (2026-12-02): s2idle with the deep CPU/cluster idle states
 	# restarted the tablet. Keep the CPUs in WFI while suspended, as the
 	# SteamOS Tab S7 port does (cpuidle.off=1; Iamtianyuyang/steamos-tabs7).
@@ -49,10 +52,11 @@ pre/*)
 post/*)
 	[ -s $STATE/idle ] && for st in $(cat $STATE/idle); do echo 0 > $st; done
 	echo none > /sys/power/pm_test 2>/dev/null
+	[ -s $STATE/loglevel ] && cat $STATE/loglevel > /proc/sys/kernel/printk
 	[ -e $STATE/pci ] && echo 1 > /sys/bus/pci/rescan
 	[ -s $STATE/sensors ] && systemctl start --no-block $(cat $STATE/sensors)
 	[ -e $STATE/bt ] && rfkill unblock bluetooth
-	rm -f $STATE/pci $STATE/sensors $STATE/bt $STATE/idle
+	rm -f $STATE/pci $STATE/sensors $STATE/bt $STATE/idle $STATE/loglevel
 	;;
 esac
 exit 0
