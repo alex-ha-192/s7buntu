@@ -1,0 +1,19 @@
+# From the Galaxy Tab S7+ mainline project (gts7xl-rtc-offset), MIT License.
+[Unit]
+Description=S7-buntu: wall clock from the PMIC RTC plus a saved offset
+DefaultDependencies=no
+After=local-fs.target systemd-modules-load.service systemd-udev-trigger.service
+Before=time-set.target sysinit.target systemd-timesyncd.service chronyd.service shutdown.target
+Wants=time-set.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/s7buntu/rtc-offset restore
+# Saves only if NTP synchronized the clock during this boot
+ExecStop=/usr/libexec/s7buntu/rtc-offset save
+TimeoutSec=30
+
+[Install]
+WantedBy=sysinit.target

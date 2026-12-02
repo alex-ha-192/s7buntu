@@ -1,0 +1,7 @@
+# From the Galaxy Tab S7+ mainline project (gts7xl-rtc-offset), MIT License.
+[Unit]
+Description=S7-buntu: save the RTC offset once the clock is NTP-synchronized
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/s7buntu/rtc-offset save

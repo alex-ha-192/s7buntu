@@ -1,0 +1,12 @@
+# From the Galaxy Tab S7+ mainline project (gts7xl-rtc-offset), MIT License.
+# Saves again regularly, so a crash or a hard power-off still leaves a recent
+# offset (works with chronyd and systemd-timesyncd alike).
+[Unit]
+Description=S7-buntu: save the RTC offset regularly
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=30min
+
+[Install]
+WantedBy=timers.target
