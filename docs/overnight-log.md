@@ -149,3 +149,5 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
 - 02:36 Tablet still in fastboot. CI `kernel-latest` is current (built from b29ae29, 9013; later commits are docs only). Local package `build/kernel/s7buntu-kernel-mainline.tar.xz` (02:08) matches it.
 - 02:42 Still waiting: tablet in fastboot, GPG passphrase not cached (commits on hold).
 - 03:12 Still waiting (tablet in fastboot, GPG passphrase not cached).
+- 03:15 GPG unlocked; log committed. AppImage rebuilt. A watcher runs the kernel-only update (build/kernel package, through 9013) as soon as Download Mode appears.
+- 03:42 Tablet still in fastboot; waiting for the button steps in "Needs me".
