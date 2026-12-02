@@ -5,6 +5,20 @@
 #   gaming   FEX-Emu (x86 and x86-64 programs), an x86 root filesystem, Steam
 F=/var/lib/s7buntu/features
 DONE=/var/lib/s7buntu/features-done
+
+# A desktop notification for everyone logged in (gdbus: part of GLib, on both
+# distributions; notify-send isn't always installed)
+notify() {
+	for bus in /run/user/*/bus; do
+		[ -S "$bus" ] || continue
+		uid=${bus#/run/user/}; uid=${uid%/bus}
+		u=$(id -nu "$uid" 2>/dev/null) || continue
+		runuser -u "$u" -- env DBUS_SESSION_BUS_ADDRESS="unix:path=$bus" \
+			gdbus call --session --dest org.freedesktop.Notifications \
+			--object-path /org/freedesktop/Notifications --method org.freedesktop.Notifications.Notify \
+			"S7-buntu" 0 "$3" "$1" "$2" "[]" "{}" -1 >/dev/null 2>&1 || true
+	done
+}
 [ -s $F ] || exit 0
 mkdir -p $DONE
 for f in $(cat $F); do
@@ -18,11 +32,20 @@ for f in $(cat $F); do
 		exit 0
 	fi
 	echo "$f: setting up"
+	if [ ! -e $DONE/$f.started ]; then
+		touch $DONE/$f.started
+		notify "Setting up Steam" "Downloading FEX-Emu and Steam (about 2 GB). You'll get a message when it's ready; keep Wi-Fi on." system-software-install
+	fi
 	if /usr/libexec/s7buntu/feature-$f; then
 		date > $DONE/$f
 		echo "$f: ready"
+		notify "Steam is ready" "Open Steam from the app grid. The first start downloads Steam itself and takes a few minutes." steam
 	else
 		echo "$f: failed, trying again in 15 minutes"
+		if [ ! -e $DONE/$f.failed ]; then
+			touch $DONE/$f.failed
+			notify "Steam setup hit a problem" "It tries again every 15 minutes. Details: journalctl -u s7buntu-features" dialog-warning
+		fi
 	fi
 done
 exit 0

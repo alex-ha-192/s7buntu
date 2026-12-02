@@ -232,7 +232,10 @@ python3 tools/s7-report.py      <span class="c"># optional: hardware report whil
    starts from the app grid as usual. To add it to a system that's already installed, use a kernel update:</p>
 <div class="cmd"><pre>./build/S7-buntu-0.1.0-x86_64.AppImage install --kernel-only --gaming --device gts7lwifi \
     --kernel-package build/kernel/s7buntu-kernel-mainline.tar.xz</pre></div>
-<p>The <a href="#report">report</a> shows the progress in its <code>gaming</code> section. Games run through emulation
+<p>The tablet shows a notification when the setup starts and another when <b>Steam is ready</b>.
+   If something fails, you get one notification and it keeps retrying every 15 minutes. The <a href="#report">report</a>
+   shows the details in its <code>gaming</code> section, and on the tablet you can run
+   <code>journalctl -u s7buntu-features</code>. Games run through emulation
    on a Snapdragon 865, so older and lighter games work best.</p>
 
 <h2 id="display">Display fallback</h2>
