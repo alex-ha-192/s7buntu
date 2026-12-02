@@ -79,6 +79,10 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
 - Docs (CLAUDE.md, bring-up.md) once results are in.
 
 ### Needs me (exact actions, in order)
+- **Artifacts (13:10, still there after the 13:04 fix):** do they move with the picture (rotate
+  with the screen, hidden under a window), or stay fixed on the glass? Fixed on the glass =
+  LCD image retention, likely from ~2 h of the native-display test's panel settings; normally
+  fades with the tablet switched off for a few hours.
 - **Check after the 13:04 update** (framebuffer display, you're logged in): is the corruption at
   the logo and screen edges gone? Is auto-rotate right in all four directions now? Do the
   speakers play, and is "Speakers" the output in Settings → Sound? Brightness can't work until
@@ -264,4 +268,8 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
   nothing in Linux kept the bootloader's display bandwidth and MMCX level; simpledrm now votes
   for interconnect bandwidth (9018) and the framebuffer node holds MMCX at nominal plus both
   MDP paths (9019). 13:04 installed; votes confirmed (3.9 GB/s per path, MMCX 256).
+- 13:10 Owner: artifacts remain along the lines where the boot logo was, asks whether the
+  display is damaged. Not damaged (the bootloader's screen is fine). The framebuffer is mapped
+  write-combined, so not stale cache. Either a software redraw problem or LCD image retention
+  after the native-display test (its panel init ran for ~2 h); asked which.
 
