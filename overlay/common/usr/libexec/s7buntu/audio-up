@@ -22,3 +22,24 @@ sleep 12
 modprobe snd-soc-sm8250
 for i in $(seq 1 20); do [ -e /proc/asound/card0 ] && break; sleep 1; done
 cat /proc/asound/cards
+[ -e /proc/asound/card0 ] || exit 0
+# Stock firmware cannot wake from hibernate: keep the amps awake (as the udev rule does)
+for d in /sys/bus/i2c/devices/11-004[0-3]; do echo on > $d/power/control 2>/dev/null; done
+# Speaker and microphone routing, as the UCM profile (ucm2/Samsung/gts7) sets
+# it, applied here too so the speakers and mic work even where UCM is not used
+# (values from the Tab S7+ project's audio-up)
+for a in FL FR RL RR; do
+	amixer -q -c 0 sset "$a Analog PCM" 17
+	amixer -q -c 0 sset "$a Digital PCM" 817
+	amixer -q -c 0 cset name="$a DSP1 Preload Switch" 1
+	amixer -q -c 0 cset name="$a DSP RX2 Source" ASPRX1
+	amixer -q -c 0 cset name="$a PCM Source" DSP
+done
+amixer -q -c 0 cset name="PRIMARY_TDM_RX_0 Audio Mixer MultiMedia1" 1
+amixer -q -c 0 cset name="VA DEC0 MUX" VA_DMIC
+amixer -q -c 0 cset name="VA DMIC MUX0" DMIC3
+amixer -q -c 0 cset name="VA_AIF1_CAP Mixer DEC0" 1
+amixer -q -c 0 cset name="VA_DEC0 Volume" 108
+amixer -q -c 0 cset name="MultiMedia2 Mixer VA_CODEC_DMA_TX_0" 1
+echo "audio-up: mixer set"
+exit 0

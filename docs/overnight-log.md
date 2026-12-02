@@ -3,6 +3,14 @@
 ## Summary (kept up to date)
 
 ### Works now (confirmed on the tablet)
+- **GNOME login (10:35):** user session started and stayed up (no gnome-shell crash), no more
+  "unsafe path transition" from systemd-tmpfiles.
+- **S Pen digitizer answers (10:35):** "W90xx fw 405b, range 23585x14741, pressure 4095, tilt
+  63/63", pen input device registered (LDO13 supply, patch 9015). Drawing not yet checked.
+- **Sound card exists (10:35):** card 0 "Galaxy Tab S7" with MultiMedia1-3 (patch 9014).
+  UCM profile not loaded yet ("failed to import hw:0 use case configuration -2").
+- GPU zap shader loads at boot (no error).
+- Motion sensors (gyro, magnetometer, compass) run after one early retry.
 - **Kernel-only update end to end (07:50)**: installer flash, modules into Fedora, automatic
   restart into Download Mode from the installer (PON 0x15 confirmed), final flash, Fedora boots.
 - Wi-Fi: wlp1s0 up, scans 20+ networks. Bluetooth: hci0 powered with the tablet's own address.
@@ -55,16 +63,12 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
 - Docs (CLAUDE.md, bring-up.md) once results are in.
 
 ### Needs me (exact actions, in order)
-- **Download Mode once more (waiting since 08:16).** The kernel-only update with the login fix,
-  sound fix and clock is running on the PC and waits for the tablet in Download Mode. Fedora's
-  own "restart into Download Mode" had a bug (fixed in this update), so this time it needs the
-  buttons. With the USB cable plugged into the PC:
-  1. Hold **Power + Volume Down** until the screen goes black (~10 s).
-  2. Straight away hold **Volume Up + Volume Down** until the blue warning screen appears.
-  3. Press **Volume Up** once.
-  The update finishes by itself and Fedora starts; then try logging in.
+- **Say when I may restart the tablet** for the next kernel-only update (sound routing, report
+  additions). It now restarts into Download Mode by itself, no buttons, but it ends your GNOME
+  session, so I'm not doing it while you might be using it.
 - **Clock:** connect Wi-Fi once in GNOME so the clock syncs; from then on it is kept across
-  restarts (saved offset on top of the tablet's RTC).
+  restarts.
+- **Try the S Pen** on the screen: does the cursor follow the tip, in landscape?
 
 ## Timeline
 
@@ -212,3 +216,10 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
   GPU that drives the screen (msm here is render-only next to simpledrm).
 - 10:12 CI built `kernel-latest` from d881349 (all fixes so far): fresh installs from the app get
   them. Still waiting for Download Mode for this tablet.
+- 10:34 Owner did the Download Mode buttons; the update finished (installer, modules, automatic
+  restart into Download Mode, final flash). Fedora up with overlay 73c2432.
+- 10:37 Confirmed: login works, S Pen answers, sound card present, GPU zap loads (see top).
+  Sound: UCM import fails with -2 (file not found; maybe Fedora lacks alsa-ucm's ucm.conf), so
+  nothing routes MultiMedia1 to the speakers. audio-up now also sets the routing and amp
+  controls itself (as on the S7+); the report gains UCM and PipeWire sections.
+

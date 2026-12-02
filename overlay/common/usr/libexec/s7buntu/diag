@@ -44,6 +44,13 @@ report() {
 	s network; ip -br addr; ip -br link; nmcli -t dev 2>&1; nmcli -t -f SSID,SIGNAL,SECURITY dev wifi list 2>&1 | head -n 30; rfkill 2>&1
 	s bluetooth; btmgmt info 2>&1 | head -n 40; ls /sys/class/bluetooth
 	s audio; cat /proc/asound/cards; ls /dev/snd; aplay -l 2>&1; arecord -l 2>&1
+	s ucm; ls -l /usr/share/alsa/ucm2/ucm.conf /usr/share/alsa/ucm2/conf.d/sm8250 2>&1; rpm -q alsa-ucm alsa-lib 2>/dev/null || dpkg -l alsa-ucm-conf libasound2t64 2>/dev/null | tail -n 2
+	alsaucm -c hw:0 list _verbs 2>&1 | head -n 10; alsaucm -c hw:0 set _verb HiFi list _devices 2>&1 | head -n 10
+	amixer -c 0 contents 2>&1 | grep -A2 -E "PRIMARY_TDM_RX_0 Audio Mixer MultiMedia1|VA_DEC0 Volume|FL PCM Source" | head -n 12
+	s pipewire; for u in $(loginctl list-users --no-legend 2>/dev/null | awk '$1 >= 1000 {print $1}'); do
+		n=$(id -nu $u); echo "--- user $n"
+		runuser -u "$n" -- env XDG_RUNTIME_DIR=/run/user/$u wpctl status 2>&1 | head -n 60
+	done
 	runuser -u "$(loginctl list-users --no-legend 2>/dev/null | awk '$2!="gdm"{print $2; exit}')" -- \
 		env XDG_RUNTIME_DIR=/run/user/$(loginctl list-users --no-legend 2>/dev/null | awk '$2!="gdm"{print $1; exit}') \
 		wpctl status 2>&1 | head -n 80
