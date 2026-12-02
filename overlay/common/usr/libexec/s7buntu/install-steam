@@ -1,0 +1,11 @@
+#!/bin/sh
+# S7-buntu: the "Install Steam" app grid entry (runs as the user).
+note() {
+	gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications \
+		--method org.freedesktop.Notifications.Notify "S7-buntu" 0 "$3" "$1" "$2" "[]" "{}" -1 >/dev/null 2>&1 || true
+}
+if pkexec /usr/libexec/s7buntu/enable-feature gaming; then
+	note "Steam will be set up" "It installs in the background once the tablet is online (about 2 GB). You'll get a message when it's ready." applications-games
+else
+	note "Steam was not set up" "The password prompt was cancelled; tap Install Steam to try again." dialog-information
+fi

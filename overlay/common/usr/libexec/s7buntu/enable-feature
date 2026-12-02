@@ -1,0 +1,15 @@
+#!/bin/sh
+# S7-buntu: add an optional feature (as chosen in the installer) and start
+# its setup now; run as root through pkexec (org.s7buntu.features.policy).
+set -eu
+case "${1:-}" in
+gaming) ;;
+*) echo "usage: enable-feature gaming" >&2; exit 2 ;;
+esac
+F=/var/lib/s7buntu/features
+mkdir -p /var/lib/s7buntu
+{ cat $F 2>/dev/null; echo "$1"; } | grep -E '^[a-z0-9-]+$' | sort -u > $F.new && mv $F.new $F
+rm -f /var/lib/s7buntu/features-done/$1.failed
+# The timer is conditional on the file, which may not have existed at boot
+systemctl restart s7buntu-features.timer
+systemctl start --no-block s7buntu-features.service

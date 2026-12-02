@@ -34,6 +34,10 @@ if [ -f /usr/share/applications/steam.desktop ]; then
 	sed 's|^Exec=/usr/bin/steam|Exec=/usr/libexec/s7buntu/steam-fex|; s|^Exec=steam|Exec=/usr/libexec/s7buntu/steam-fex|' \
 		/usr/share/applications/steam.desktop > /usr/local/share/applications/steam.desktop
 fi
+# Steam is there: hide the "Install Steam" entry (overrides /usr/share/applications)
+mkdir -p /usr/local/share/applications
+printf '[Desktop Entry]\nType=Application\nName=Install Steam\nExec=true\nNoDisplay=true\n' \
+	> /usr/local/share/applications/s7buntu-install-steam.desktop
 # FEX settings for the people who already have an account
 for h in /home/*; do
 	u=${h##*/}

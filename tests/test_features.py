@@ -65,3 +65,19 @@ def test_init_merges_features(tmp_path):
     out = subprocess.run(f"cat {old} {new} | grep -E '^[a-z0-9-]+$' | sort -u", shell=True,
                          capture_output=True, text=True, check=True).stdout
     assert out == "gaming\n"
+
+
+def test_install_steam_entry_is_wired_up():
+    common = OVERLAY / "common"
+    entry = (common / "usr/share/applications/s7buntu-install-steam.desktop").read_text()
+    assert "Exec=/usr/libexec/s7buntu/install-steam" in entry
+    policy = (common / "usr/share/polkit-1/actions/org.s7buntu.features.policy").read_text()
+    assert "/usr/libexec/s7buntu/enable-feature" in policy
+    for name in ("install-steam", "enable-feature", "features", "feature-gaming"):
+        f = common / "usr/libexec/s7buntu" / name
+        assert f.stat().st_mode & 0o111, f
+        subprocess.run(["sh", "-n", str(f)], check=True)
+    # Steam installed: the entry hides itself
+    assert "NoDisplay=true" in (common / "usr/libexec/s7buntu/feature-gaming").read_text()
+    # No spaces in overlay paths (the kernel's initramfs list splits at spaces)
+    assert not [p for p in OVERLAY.rglob("*") if " " in p.name]

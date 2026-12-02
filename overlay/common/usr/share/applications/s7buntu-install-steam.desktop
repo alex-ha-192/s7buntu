@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Install Steam
+GenericName=Games
+Comment=Set up Steam and FEX-Emu (runs x86 games) in the background
+Icon=applications-games
+Exec=/usr/libexec/s7buntu/install-steam
+Terminal=false
+Categories=Game;
+Keywords=steam;games;fex;x86;
