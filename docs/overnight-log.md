@@ -79,11 +79,6 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
 - Docs (CLAUDE.md, bring-up.md) once results are in.
 
 ### Needs me (exact actions, in order)
-- **Panel marks (13:11): the marks also show on Samsung's warning screen**, so they are on the
-  panel, most likely LCD image retention from the native-display test (10:46-12:56). Best
-  chance of it fading: unplug the USB cable first (with USB power it restarts instead of
-  switching off), then switch off from GNOME (top-right menu -> Power Off), and leave it off for
-  several hours; then check a plain grey or white screen. Tell me whether it fades.
 - **Artifacts (13:10, still there after the 13:04 fix):** do they move with the picture (rotate
   with the screen, hidden under a window), or stay fixed on the glass? Fixed on the glass =
   LCD image retention, likely from ~2 h of the native-display test's panel settings; normally
@@ -281,4 +276,7 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
   the panel itself, not in what Linux draws. Most likely LCD image retention from ~2 h of the
   native-display test. Native display blocked in the app (pipeline refuses it, GUI checkbox off,
   test); CLAUDE.md warns future sessions. No further display experiments.
+- 13:20 **Owner: the side marks have gone away.** Owner's instruction: be careful with the
+  tablet. No experimental hardware runs without explicit go-ahead and a short watched test;
+  tell the owner before every restart.
 
