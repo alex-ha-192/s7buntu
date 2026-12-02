@@ -1,0 +1,54 @@
+From c0f0f516838fcc4f6007c7b0dfae799fe55494ed Mon Sep 17 00:00:00 2001
+From: s7buntu <s7buntu@localhost>
+Date: Wed, 2 Dec 2026 14:54:39 +0000
+Subject: [PATCH] ASoC: codecs: lpass-va-macro: keep the active channel count
+ in step
+
+va_macro_tx_mixer_put() added or subtracted one on every write, even
+when the value did not change. Restoring saved mixer state or a sound
+server probing the device writes 'off' repeatedly, the count went to
+-4, and q6afe refused every capture on VA_CODEC_DMA_TX_0 with
+'invalid tx num -4' (hw_params -EINVAL). Ignore writes that change
+nothing, derive the count from the mask, and report changes.
+---
+ sound/soc/codecs/lpass-va-macro.c | 19 +++++++++++++------
+ 1 file changed, 13 insertions(+), 6 deletions(-)
+
+diff --git a/sound/soc/codecs/lpass-va-macro.c b/sound/soc/codecs/lpass-va-macro.c
+index dbc5795b9..6d1def51c 100644
+--- a/sound/soc/codecs/lpass-va-macro.c
++++ b/sound/soc/codecs/lpass-va-macro.c
+@@ -600,17 +600,24 @@ static int va_macro_tx_mixer_put(struct snd_kcontrol *kcontrol,
+ 	u32 enable = ucontrol->value.integer.value[0];
+ 	struct va_macro *va = snd_soc_component_get_drvdata(component);
+ 
+-	if (enable) {
++	/*
++	 * Writing the current value again must not change the count: a
++	 * restore of saved mixer state or a sound server probing the device
++	 * writes "off" repeatedly, and a count below zero made the DSP port
++	 * refuse every capture ("invalid tx num -4").
++	 */
++	if (enable == test_bit(dec_id, &va->active_ch_mask[dai_id]))
++		return 0;
++
++	if (enable)
+ 		set_bit(dec_id, &va->active_ch_mask[dai_id]);
+-		va->active_ch_cnt[dai_id]++;
+-	} else {
++	else
+ 		clear_bit(dec_id, &va->active_ch_mask[dai_id]);
+-		va->active_ch_cnt[dai_id]--;
+-	}
++	va->active_ch_cnt[dai_id] = hweight_long(va->active_ch_mask[dai_id]);
+ 
+ 	snd_soc_dapm_mixer_update_power(widget->dapm, kcontrol, enable, update);
+ 
+-	return 0;
++	return 1;
+ }
+ 
+ static int va_dmic_clk_enable(struct snd_soc_component *component,
+-- 
+2.56.1
+
