@@ -1,6 +1,7 @@
 """The whole install, as steps the GUI and CLI can drive and report on."""
 from __future__ import annotations
 
+import os
 import hashlib
 import json
 import tarfile
@@ -86,10 +87,11 @@ def build_boot_images(plan: Plan, pkg: KernelPackage, r: Reporter) -> dict[str, 
     """BOOT, DTBO and VBMETA images for this device and distro."""
     r.stage("boot", "Building the boot image")
     dtb_member = pkg.manifest["devices"].get(plan.device.id)
-    if plan.display == "native-display":
+    if plan.display == "native-display" and \
+            os.environ.get("S7BUNTU_NATIVE_DISPLAY_TEST") != "owner-is-watching":
         # 2026-12-02 on an SM-T870: the panel showed corruption with it, and
         # afterwards marks stayed visible even on the bootloader's screen.
-        # Blocked until the panel driver is understood.
+        # Only for a short test the owner watches (docs/native-display-review.md).
         raise PipelineError("The native display driver is disabled: on a real tablet it "
                             "corrupted the picture and left marks on the panel. "
                             "The framebuffer display is used instead.")

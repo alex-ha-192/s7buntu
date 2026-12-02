@@ -100,6 +100,16 @@ def test_native_display_is_refused_test_boot_works(tmp_path):
                          workdir=tmp_path / "work", display="native-display", test_boot=True)
     with pytest.raises(pipeline.PipelineError, match="disabled"):
         pipeline.build_boot_images(plan, pkg, R())
+    # Only an explicit watched test lifts the refusal
+    os.environ["S7BUNTU_NATIVE_DISPLAY_TEST"] = "yes"
+    try:
+        with pytest.raises(pipeline.PipelineError, match="disabled"):
+            pipeline.build_boot_images(plan, pkg, R())
+        os.environ["S7BUNTU_NATIVE_DISPLAY_TEST"] = "owner-is-watching"
+        b = bootimg.BootImage.unpack(pipeline.build_boot_images(plan, pkg, R())["BOOT"].read_bytes())
+        assert b.kernel == kernel + pkg.read("dtbs/gts7lwifi-native-display.dtb")
+    finally:
+        del os.environ["S7BUNTU_NATIVE_DISPLAY_TEST"]
     plan.display = "framebuffer"
     b = bootimg.BootImage.unpack(pipeline.build_boot_images(plan, pkg, R())["BOOT"].read_bytes())
     assert b.kernel == kernel + pkg.read("dtbs/gts7lwifi.dtb")
