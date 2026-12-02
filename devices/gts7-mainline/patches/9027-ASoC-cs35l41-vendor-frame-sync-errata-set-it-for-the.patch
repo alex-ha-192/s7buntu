@@ -1,0 +1,81 @@
+From 9765466a756c7c771986d8a548783dbfd455055a Mon Sep 17 00:00:00 2001
+From: s7buntu <s7buntu@localhost>
+Date: Wed, 2 Dec 2026 16:06:53 +0000
+Subject: [PATCH] ASoC: cs35l41: vendor frame sync errata; set it for the gts7l
+ amps
+
+Samsung's driver applies an fsync errata (cirrus,use-fsync-errata) to
+every amp of the Galaxy Tab S7: VIMON_SPKMON_RESYNC, 0x4310 and
+VPVBST_FS_SEL cleared and ASP_CONTROL4 = 0x01010000. Mainline's rev A0
+errata has the first three but never sets ASP_CONTROL4. The amps power
+up, lock their PLL and run their firmware, yet stay silent.
+---
+ .../dts/qcom/sm8250-samsung-gts7lwifi.dts     | 20 ++++++++++++++++
+ sound/soc/codecs/cs35l41.c                    | 23 +++++++++++++++++++
+ 2 files changed, 43 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7lwifi.dts b/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7lwifi.dts
+index 13252864e..68d3faa5c 100644
+--- a/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7lwifi.dts
++++ b/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7lwifi.dts
+@@ -216,3 +216,23 @@ camera@10 {	/* rear ultrawide, s5k5e9 */
+ 		rotation = <0>;
+ 	};
+ };
++
++/*
++ * Speaker amps: Samsung's tree (audio_gts7xl_common.dtsi, used by the 11-inch
++ * too) sets the frame sync errata for every amp on this TDM link.
++ */
++&cs35l41_fl {
++	cirrus,use-fsync-errata;
++};
++
++&cs35l41_fr {
++	cirrus,use-fsync-errata;
++};
++
++&cs35l41_rl {
++	cirrus,use-fsync-errata;
++};
++
++&cs35l41_rr {
++	cirrus,use-fsync-errata;
++};
+diff --git a/sound/soc/codecs/cs35l41.c b/sound/soc/codecs/cs35l41.c
+index ecc09c920..49dcd8eef 100644
+--- a/sound/soc/codecs/cs35l41.c
++++ b/sound/soc/codecs/cs35l41.c
+@@ -1336,6 +1336,29 @@ int cs35l41_probe(struct cs35l41_private *cs35l41, const struct cs35l41_hw_cfg *
+ 	if (ret)
+ 		goto err;
+ 
++	/*
++	 * Frame sync errata from the vendor driver ("cirrus,use-fsync-errata",
++	 * set for every amp of the Galaxy Tab S7 on its TDM link): the
++	 * resync/sample-rate selectors cleared and ASP_CONTROL4 set, with the
++	 * test registers unlocked (they still are here).
++	 */
++	if (device_property_read_bool(cs35l41->dev, "cirrus,use-fsync-errata")) {
++		static const struct reg_sequence fsync_errata[] = {
++			{ CS35L41_VIMON_SPKMON_RESYNC,	0x00000000 },
++			{ 0x00004310,			0x00000000 },
++			{ CS35L41_VPVBST_FS_SEL,	0x00000000 },
++			{ CS35L41_ASP_CONTROL4,		0x01010000 },
++		};
++
++		ret = regmap_register_patch(cs35l41->regmap, fsync_errata,
++					    ARRAY_SIZE(fsync_errata));
++		if (ret) {
++			dev_err(cs35l41->dev, "fsync errata failed: %d\n", ret);
++			goto err;
++		}
++		dev_info(cs35l41->dev, "fsync errata applied\n");
++	}
++
+ 	ret = cs35l41_otp_unpack(cs35l41->dev, cs35l41->regmap);
+ 	if (ret < 0) {
+ 		dev_err_probe(cs35l41->dev, ret, "OTP Unpack failed\n");
+-- 
+2.56.1
+
