@@ -313,4 +313,10 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
 - 17:50 Samsung's amp settings: every amp has cirrus,use-fsync-errata; mainline lacks its
   ASP_CONTROL4 write. Patch 9027, installed: "fsync errata applied" on all four amps. Camera
   colours: drivers consistent; asked the owner which cameras/app.
+- 18:00 Owner: speakers audible only with an ear to them at max volume (path works, level ~48 dB
+  low); PipeWire now forced to 16-bit. Owner agreed to watched brightness and suspend tests.
+- 16:25 (PC clock) Watched native-display test with 9021/9022: colour lines again (owner). Framebuffer
+  kernel flashed back at 16:27, simpledrm running at 16:28. App override removed.
+- 16:30 Owner: display back to normal; speakers as loud as expected; mic changes level but is
+  quiet. Mic gain +16 -> +24 dB (VA_DEC0 108).
 

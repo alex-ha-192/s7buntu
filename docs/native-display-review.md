@@ -68,3 +68,10 @@ and writes them at the same point of the enable sequence as Samsung's driver.
    back at once (one kernel-only update, about 2 minutes).
 4. Collect the report (dsi/dpu messages, PHY registers) and go back to the
    framebuffer unless the picture is perfect.
+
+## Result of the watched test (2026-12-02 16:25)
+
+Kernel-only update with 9021 and 9022 at 16:25. The owner saw colour lines
+again within about a minute; the framebuffer kernel was flashed back at 16:26
+and was running at 16:28. The fixes above were not the cause. The app refuses
+`--native-display` again with no override.

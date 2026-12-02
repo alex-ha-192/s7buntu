@@ -40,7 +40,7 @@ amixer -q -c 0 cset name="VA DEC0 MUX" VA_DMIC
 # Main microphone: DMIC1 (stock mixer_paths.xml "main-mic"; the S7+ uses DMIC3)
 amixer -q -c 0 cset name="VA DMIC MUX0" DMIC1
 amixer -q -c 0 cset name="VA_AIF1_CAP Mixer DEC0" 1
-amixer -q -c 0 cset name="VA_DEC0 Volume" 100
+amixer -q -c 0 cset name="VA_DEC0 Volume" 108
 amixer -q -c 0 cset name="MultiMedia2 Mixer VA_CODEC_DMA_TX_0" 1
 echo "audio-up: mixer set"
 exit 0
