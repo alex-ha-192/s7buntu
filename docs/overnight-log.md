@@ -349,3 +349,13 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
   esd detection" and the S7+ base uses GPIO 66 as the TE (mdp_vsync) pin, so its rising edges are
   ordinary frame pulses, not faults. Don't retry ESD without first sampling GPIO 66 on a running
   panel (read-only) and reading how Samsung's ss_esd code decides a fault. Suspend not tested yet.
+- 18:38-18:45 Suspend works with the native display: 4/4 suspends, woken only by the power key
+  (charger chip wake off in the hook; it woke the tablet within a second on the PC's USB port).
+  Console debug logging around suspend removed (text on screen). Idle suspend now coincides with
+  the screen blank (180 s); landscape lock by default (owner already had auto-rotate set, so their
+  account keeps it). exFAT for SD cards.
+- 19:45 binfmt_misc on; Vulkan confirmed: Turnip Adreno 650, Vulkan 1.3, Mesa 26.2.3.
+- 19:55 Optional "gaming" install option (FEX-Emu + Steam, set up by the tablet once online). Not
+  tried on the owner's tablet (owner declined for now).
+- 19:58 Debug info / SLUB debug off; kernel builds go to CI for now (owner). Desktop: two DRM
+  devices (separate_gpu_kms) may cost a copy per frame; owner: come back to the display later.
