@@ -23,6 +23,7 @@ Kernel: Linux 7.3 + the Tab S7+ series ([JeyKul/gts7xl-mainline](https://github.
 | Suspend | 🟡 | | Switched off for now (systemd, logind, GNOME): the first try never woke up |
 | Clock (PM8150 RTC) | ✅ offset service | Same PMIC | RTC counter starts at 1970 and is read-only: an offset is saved once NTP synced and added back at boot (S7+ method); to confirm |
 | GNOME login | ✅ | | Login loop fixed (overlay made `/` and `/etc` owned by uid 1000); to confirm |
+| Video decode/encode (iris) | ✅ | Same SoC | ✅ Confirmed: H.264 hardware encode + decode round trip through GStreamer's V4L2 elements (2026-12-02) |
 | Fingerprint | ❌ (TrustZone) | | No |
 | LTE modem (SM-T875) | n/a | SDX55 | No |
 

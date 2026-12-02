@@ -3,6 +3,8 @@
 ## Summary (kept up to date)
 
 ### Works now (confirmed on the tablet)
+- **Hardware video (11:49):** iris encoder/decoder: 30 frames 720p through `v4l2h264enc !
+  v4l2h264dec` (GStreamer, exit 0); H.264/H.265/VP9 decoders offered to GStreamer.
 - **Idle CPU (11:19):** 98.9% idle on the login screen (was ~92% with upowerd+udev at ~40% of a
   core): patch 9017 stops reporting every charger-input interrupt as a change.
 - **Kernel-only update fully without buttons (10:46):** Fedora restarts itself into Download Mode.
@@ -245,4 +247,4 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
   ~4.6/s on the PC's USB port, each a power_supply uevent, UPower re-reading over I2C (i2c-0 at
   ~2000 interrupts/s). Patch 9017 (online changes at once, else at most every 10 s).
 - 11:16 Update installed; 98.9% idle at 11:19. Camera check: no capture tools on Fedora.
-
+- 11:46 Update with codec check (still no login); 11:49 hardware encode/decode round trip works.
