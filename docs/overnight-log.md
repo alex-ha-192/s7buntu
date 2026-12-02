@@ -327,4 +327,8 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
   Last try: dims, then straight back to the login screen. **Owner parked suspend**; off again.
 - Found github.com/Iamtianyuyang/steamos-tabs7 (SteamOS on the same SM-T870, mainline 6.18): native
   display with a full picture, brightness, s2idle. No licence file: reimplement from its notes only.
+- 17:45 Display: compared the SteamOS port's fixes with ours (docs/native-display-review.md). New:
+  9029 PLL_SYSTEM_MUXES on first PHY enable (LKML fix), 9030 stop the bootloader's INTFs and drop
+  sync-dual-dsi. Native test waits for the owner's go-ahead. Owner asked to note: SteamOS port has
+  suspend working (see CLAUDE.md row 6).
 

@@ -75,3 +75,23 @@ Kernel-only update with 9021 and 9022 at 16:25. The owner saw colour lines
 again within about a minute; the framebuffer kernel was flashed back at 16:26
 and was running at 16:28. The fixes above were not the cause. The app refuses
 `--native-display` again with no override.
+
+## The SteamOS port's findings (2026-12-02)
+
+github.com/Iamtianyuyang/steamos-tabs7 (SteamOS on the same SM-T870, mainline
+6.18; notes in Chinese, no licence file, so nothing copied) got a full colour
+test pattern and Steam on this panel after these fixes, compared with ours:
+
+| Their fix | Here |
+|---|---|
+| Reset GPIO 82 polarity (panel held in reset) | Already right (active-low, logical 1-0-1-0) |
+| Init/on/off/brightness sent to both DSI links (DSI1 stayed asleep: half screen) | Already right (dual writes) |
+| Brightness high byte first (`_large` helper) | Already right |
+| PHY tuning values from the vendor | Same as our 9021 |
+| `PLL_SYSTEM_MUXES` never written on the first PHY enable (read 0, vendor 0xc0): the half-screen fix | **Missing: patch 9029** (the LKML fix by Xu Qianhui) |
+| Stop INTF1/2 left running by the bootloader before the first modeset (FIFO overflows, lost init commands, SMMU fault storm) | **Missing: patch 9030** |
+| `qcom,sync-dual-dsi` left off | Ours had it on; removed in 9030 |
+| ESD interrupt (GPIO 66) self-triggering loop | We don't use the ESD line |
+
+Our earlier logs had "DSI PLL(0) lock failed" during PHY probe, which fits a PLL
+mux left unprogrammed.
