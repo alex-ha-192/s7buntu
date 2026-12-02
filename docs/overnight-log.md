@@ -3,6 +3,9 @@
 ## Summary (kept up to date)
 
 ### Works now (confirmed on the tablet)
+- **Clock kept across restarts (14:41):** "clock set to ... (RTC 30231131 + offset 1765991343)"
+  at boot, before any network; matches the PC.
+- Cameras: picture in the Camera app (owner); rotation fixed by patch 9020 (to confirm).
 - **Screen off (12:12):** after idling on the login screen GNOME turned the panel off
   (`card2-DSI-1 enabled=disabled`), no DSI/panel errors. Waking it: to confirm with the owner.
 - **Hardware video (11:49):** iris encoder/decoder: 30 frames 720p through `v4l2h264enc !
@@ -279,4 +282,9 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
 - 13:20 **Owner: the side marks have gone away.** Owner's instruction: be careful with the
   tablet. No experimental hardware runs without explicit go-ahead and a short watched test;
   tell the owner before every restart.
+- 14:4x (earlier entries since ~13:00 are about an hour early: I misread the PC clock)
+  **Speakers cause found** with spa-acp-tool: the UCM "HiFi" profile opens the speakers fine,
+  but the microphone PCM (hw:S7,1) fails hw_params (EINVAL), and one failing device makes
+  PipeWire drop the whole profile. Mic taken out of the profile for now; speakers to confirm.
+  Mic capture to debug separately.
 
