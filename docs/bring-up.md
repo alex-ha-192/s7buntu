@@ -49,9 +49,17 @@ cat /sys/fs/pstore/* 2>/dev/null     # log of the previous, crashed boot
 
 Touch test: `hexdump -C /dev/input/eventN` for the `nt36523-ts` device, then tap the screen. If probing failed, the log line `Unsupported touchscreen parameters: …` shows the bytes the controller returned. Those bytes are what the driver needs.
 
-## Step 2: the native display driver (optional)
+## Step 2: the display
 
-Once the framebuffer test boot works, tick **Settings → Display: experimental NT36523 driver** (CLI: `--native-display`) and test-boot again. Signs of success: `dmesg` shows the DSI hosts and `panel-novatek-nt36523` binding, there's a brief blank while MDSS takes over, then the picture returns and `/sys/class/backlight/` has an entry. If the screen stays dark, USB still answers. Collect `dmesg` and test-boot the default tree to get the picture back.
+The app drives the screen with the native NT36523 panel driver by default (MDSS
+on two C-PHY DSI links): brightness control, screen-off and GPU-composited
+desktop. Signs of success: `dmesg` shows `msm_dpu ... bound ae94000.dsi` and
+`ae96000.dsi`, there's a brief blank while MDSS takes over from the firmware
+framebuffer, then the picture returns and `/sys/class/backlight/ae94000.dsi.0`
+exists. If the picture shows lines or colour rows, or stays dark, run the
+kernel-only update again with **Settings → Display: use the firmware
+framebuffer** (CLI: `--framebuffer`), which keeps the bootloader's picture
+(no brightness control).
 
 ## Step 3: full install
 

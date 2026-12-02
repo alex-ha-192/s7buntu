@@ -79,7 +79,7 @@ def test_boot_images(tmp_path):
     pkg_path, kernel, dtb = _kernel_package(tmp_path)
     plan = pipeline.Plan(cat.devices["gts7lwifi"], cat.kernels["mainline"],
                          cat.distros["fedora-45-workstation"], kernel_package=pkg_path,
-                         workdir=tmp_path / "work")
+                         workdir=tmp_path / "work", display="framebuffer")
     imgs = pipeline.build_boot_images(plan, pipeline.open_kernel_package(pkg_path), R())
     assert set(imgs) == {"BOOT", "DTBO", "VBMETA"}
     boot = imgs["BOOT"].read_bytes()
@@ -90,27 +90,40 @@ def test_boot_images(tmp_path):
     assert imgs["DTBO"].read_bytes().count(0) == imgs["DTBO"].stat().st_size
 
 
-def test_native_display_is_refused_test_boot_works(tmp_path):
-    # The native display corrupted the picture on a real SM-T870 (2026-12-02)
+def test_native_display_is_the_default_framebuffer_is_the_fallback(tmp_path):
+    # Native display confirmed on a real SM-T870 (2026-12-02, owner's choice as default)
     cat = catalog.load()
     pkg_path, kernel, _ = _kernel_package(tmp_path)
     pkg = pipeline.open_kernel_package(pkg_path)
     plan = pipeline.Plan(cat.devices["gts7lwifi"], cat.kernels["mainline"],
                          cat.distros["ubuntu-26.04"], kernel_package=pkg_path,
-                         workdir=tmp_path / "work", display="native-display", test_boot=True)
-    with pytest.raises(pipeline.PipelineError, match="disabled"):
-        pipeline.build_boot_images(plan, pkg, R())
-    # No override exists any more
-    os.environ["S7BUNTU_NATIVE_DISPLAY_TEST"] = "owner-is-watching"
-    try:
-        with pytest.raises(pipeline.PipelineError, match="disabled"):
-            pipeline.build_boot_images(plan, pkg, R())
-    finally:
-        del os.environ["S7BUNTU_NATIVE_DISPLAY_TEST"]
+                         workdir=tmp_path / "work", test_boot=True)
+    assert plan.display == "native-display"
+    b = bootimg.BootImage.unpack(pipeline.build_boot_images(plan, pkg, R())["BOOT"].read_bytes())
+    assert b.kernel == kernel + pkg.read("dtbs/gts7lwifi-native-display.dtb")
+    assert "s7.install" in b.cmdline.split()
     plan.display = "framebuffer"
     b = bootimg.BootImage.unpack(pipeline.build_boot_images(plan, pkg, R())["BOOT"].read_bytes())
     assert b.kernel == kernel + pkg.read("dtbs/gts7lwifi.dtb")
-    assert "s7.install" in b.cmdline.split()
+
+
+def test_package_without_native_variant_falls_back_to_framebuffer(tmp_path):
+    cat = catalog.load()
+    pkg_path, kernel, _ = _kernel_package(tmp_path)
+    pkg = pipeline.open_kernel_package(pkg_path)
+    pkg.manifest.pop("variants", None)
+    logs = []
+
+    class L(R):
+        def log(self, text):
+            logs.append(text)
+
+    plan = pipeline.Plan(cat.devices["gts7lwifi"], cat.kernels["mainline"],
+                         cat.distros["ubuntu-26.04"], kernel_package=pkg_path,
+                         workdir=tmp_path / "work", test_boot=True)
+    b = bootimg.BootImage.unpack(pipeline.build_boot_images(plan, pkg, L())["BOOT"].read_bytes())
+    assert b.kernel == kernel + pkg.read("dtbs/gts7lwifi.dtb")
+    assert any("framebuffer" in x for x in logs)
 
 
 def test_corrupt_kernel_package_is_refused(tmp_path):

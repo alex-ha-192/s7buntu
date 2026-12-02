@@ -41,7 +41,7 @@ chmod +x S7-buntu-0.1.0-x86_64.AppImage
 ./S7-buntu-0.1.0-x86_64.AppImage list       # command-line interface
 ./S7-buntu-0.1.0-x86_64.AppImage install --test-boot --kernel-package s7buntu-kernel-mainline.tar.xz   # no data touched
 ./S7-buntu-0.1.0-x86_64.AppImage install --distro ubuntu-26.04 --kernel-package s7buntu-kernel-mainline.tar.xz
-./S7-buntu-0.1.0-x86_64.AppImage install --native-display ...           # experimental NT36523 panel driver
+./S7-buntu-0.1.0-x86_64.AppImage install --framebuffer ...             # fallback: firmware framebuffer, no brightness control
 ./S7-buntu-0.1.0-x86_64.AppImage boot-images -o out/   # boot/dtbo/vbmeta + an Odin AP tar for Windows users
 ```
 

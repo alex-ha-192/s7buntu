@@ -4,7 +4,11 @@ The native display (MDSS + dual C-PHY DSI + `panel-novatek-nt36523`,
 `samsung,gts7l-csot-nt36523`) ran on the owner's SM-T870 from 10:46 to 12:56.
 It showed rows of colour wherever the desktop drew. Marks were then visible on
 the bootloader's warning screen and faded later (image retention). The app
-refuses `--native-display` until a short test watched by the owner is agreed.
+refused `--native-display` until a short test watched by the owner was agreed.
+
+**Update 2026-12-02 17:50:** with 9029-9031 (below, from the SteamOS port's
+notes) the picture is clean and brightness works; the native display is now
+the app's default and `--framebuffer` the fallback.
 
 This is the offline comparison with Samsung's kernel
 (github.com/miraclestars/android_kernel_samsung_sm8250: the panel

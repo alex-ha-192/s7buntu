@@ -45,7 +45,7 @@ def _plan(cat, a) -> pipeline.Plan:
     return pipeline.Plan(dev, kernel, distro,
                          kernel_package=Path(a.kernel_package) if a.kernel_package else None,
                          github_repo=a.github_repo or "", extra_cmdline=a.cmdline or "",
-                         display="native-display" if a.native_display else "framebuffer",
+                         display="framebuffer" if a.framebuffer else "native-display",
                          test_boot=getattr(a, "test_boot", False),
                          kernel_only=getattr(a, "kernel_only", False),
                          **({"workdir": Path(a.workdir)} if a.workdir else {}))
@@ -104,8 +104,11 @@ def main(argv=None):
                         help="owner/repo publishing kernel packages (default: %(default)s)")
         sp.add_argument("--cmdline", help="extra kernel command line options")
         sp.add_argument("--workdir")
+        sp.add_argument("--framebuffer", action="store_true",
+                        help="use the firmware framebuffer instead of the native display "
+                             "driver (fallback: no brightness control or screen-off)")
         sp.add_argument("--native-display", action="store_true",
-                        help="disabled: corrupted the picture on a real tablet (refused)")
+                        help="native display driver (the default; kept for older scripts)")
 
     b = sub.add_parser("boot-images", help="build boot, dtbo and vbmeta images (and an Odin AP tar)")
     common(b)

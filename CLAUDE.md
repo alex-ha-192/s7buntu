@@ -47,17 +47,19 @@ from the app must get everything without manual steps. Status per item lives in
 12. Correct clock (RTC), video decode (venus), keyboard cover.
 13. The app's default kernel (`kernel-latest` release) is current; docs updated.
 
-## Native display: disabled after it marked the panel (2026-12-02)
+## Native display: the default since 2026-12-02 (owner's choice)
 
 The `--native-display` device tree (MDSS + `panel-novatek-nt36523`
-`samsung,gts7l-csot-nt36523`, patches 9003/9004/9016) ran on the owner's
-SM-T870 from 10:46 to 12:56. The panel showed rows of colour wherever the
-desktop drew, and afterwards marks stayed visible even on the bootloader's own
-warning screen (likely LCD image retention). The app now refuses the option.
-A second, watched test on 2026-12-02 16:25 (with the C-PHY timing/tuning fix 9021 and the 60 ms LP-11 wait 9022) showed the same colour lines within a minute; the framebuffer kernel was back at 16:27. The app's override was removed. Do not drive this panel from Linux again without the owner's explicit go-ahead,
-a reviewed init/timing comparison against the vendor driver
-(`NT36523_PPA957DB1` in Samsung's techpack), and a short test with the screen
-watched, never a long unattended run. Brightness depends on this.
+`samsung,gts7l-csot-nt36523`) is what the app installs by default;
+`--framebuffer` (GUI: Settings → Display) is the fallback. History: the first
+versions showed rows of colour on the owner's SM-T870 (10:46-12:56 and a
+watched test at 16:25) and left marks that faded (image retention). Fixed with
+9029 (PLL_SYSTEM_MUXES on the first PHY enable), 9030 (stop the bootloader's
+INTFs, no sync-dual-dsi) and 9031 (brightness); watched test at 17:50: clean
+picture, brightness works, and the owner chose it as the default. Still careful:
+any change to the panel/DSI/PHY path needs a short test the owner watches.
+Open: brightness sometimes stops above the minimum (report section
+`backlight`), "DSI PLL(0) lock failed" during PHY probe (harmless so far).
 
 ## Rules
 
@@ -73,7 +75,7 @@ watched, never a long unattended run. Brightness depends on this.
 ## Build and test
 
 ```sh
-python3 -m pytest -q tests                          # 65 tests (7 skipped without qemu)
+python3 -m pytest -q tests                          # 66 tests (7 skipped without qemu)
 devices/gts7-mainline/build.sh build/kernel          # kernel package; incremental after the first build
 packaging/build-appimage.sh                          # build/S7-buntu-0.1.0-x86_64.AppImage
 ./build/S7-buntu-0.1.0-x86_64.AppImage install --test-boot --kernel-package build/kernel/s7buntu-kernel-mainline.tar.xz
@@ -96,7 +98,7 @@ session starts from the truth. Details and timeline: `docs/overnight-log.md`.
 | 2 | Wi-Fi | ✅ scans, own MAC from efs | - |
 | 3 | Bluetooth | ✅ hci0 up with efs address | scan test |
 | 4 | Sound | ✅ Speakers as loud as expected (owner): fsync errata 9027 + PipeWire 16-bit (S24_LE was 48 dB low). Mic responds but quiet: VA_DEC0 gain raised from +16 to +24 dB (108). | Owner: check mic level; if still quiet, raise further or use the TX macro (Samsung's path). Check L/R in landscape (Samsung: FL@43 FR@42 RL@41 RR@40; S7+ port: FL@40). |
-| 5 | Display / GPU / brightness | Framebuffer (simpledrm) only. Native display failed twice (colour lines). The SteamOS port (same SM-T870) shows a full picture; its fixes checked against ours: dual-link init and big-endian brightness and reset polarity already right here; **missing here and added**: PLL_SYSTEM_MUXES on first PHY enable (9029, LKML fix), stopping the bootloader's running INTFs (9030), no sync-dual-dsi (9030). | Owner's explicit go-ahead for a short watched test of 9029/9030 (app refuses --native-display; needs a one-run override). |
+| 5 | Display / GPU / brightness | ✅ **Native display, the app's default** (owner, 2026-12-02 17:50+): clean picture, brightness slider works (DCS 3-382). Flicker while scrubbing was automatic brightness fighting the slider: off by default now. | Brightness sometimes stops above minimum (check report `backlight`); GNOME on Adreno, screen off/on, smooth scrolling, idle CPU still to confirm on the native display. |
 | 6 | Suspend / shutdown | **Parked by the owner (2026-12-02 17:35), off again** (power key does nothing). Found: (1) s2idle restarted the SoC in the noirq phase when genpd powered off simpledrm's domains -> 9028 keeps them on; (2) SLPI sensor_process crashes ~10-20 s into suspend (frpc_dsp) and its crash IRQ wakes the tablet -> sleep hook stops the SLPI around suspend; (3) with both, it dimmed and went straight back to the login screen (not yet analysed: journal of that boot). Deep CPU idle is off during suspend (hook) as in the SteamOS port. Debug logging (loglevel 8 to pstore, kept in /var/lib/s7buntu/pstore) stays in the hook. GNOME power-off restarts on USB power. | Later: compare with the SteamOS port, which has s2idle working on the same SM-T870 (3/0 in suspend_stats, wake by power key and Vol Up; cpuidle.off=1 on its cmdline; Steam/logind polkit for suspend; docs/steamos/power-keys-6.18.md). Read the 17:31 boot's journal (login screen after suspend), re-enable deep idle once stable, screen off needs native display. |
 | 7 | Cameras | Pictures; front upright; rear 0° (9025). Owner: red shows as blue. Sensor Bayer orders are self-consistent (s5k-tab checked against references on the S7+, s5k3m5 crop starts even), so suspect the software ISP / RGB format naming to the app. | Ask owner: all cameras or rear only, which app. |
 | 8 | CPU name | ✅ shown in Settings → About (owner) | - |

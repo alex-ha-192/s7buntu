@@ -331,4 +331,9 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
   9029 PLL_SYSTEM_MUXES on first PHY enable (LKML fix), 9030 stop the bootloader's INTFs and drop
   sync-dual-dsi. Native test waits for the owner's go-ahead. Owner asked to note: SteamOS port has
   suspend working (see CLAUDE.md row 6).
+- 17:50 **Watched native-display test with 9029/9030: clean picture**, brightness works (owner). Flicker
+  while scrubbing -> 9031 (serialized updates, no DCS read-back); remaining flicker was automatic
+  brightness fighting the slider (gone with it off; now off by default). Sometimes stops above the
+  minimum (report now shows the backlight values). **Owner: make native display the app default**;
+  `--framebuffer` is the fallback.
 

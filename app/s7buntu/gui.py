@@ -430,12 +430,9 @@ class SettingsDialog(QDialog):
         row.addWidget(self.pkg, 1)
         row.addWidget(browse)
         form.addRow("Kernel package file:", row)
-        self.native = QCheckBox("Experimental: drive the screen with the NT36523 panel driver\n"
-                                "(disabled: corrupted the picture on a real tablet)")
-        # Disabled after it corrupted the picture on a real tablet (2026-12-02)
-        self.native.setChecked(False)
-        self.native.setEnabled(False)
-        self.native.setToolTip("Disabled: corrupted the picture on a real tablet")
+        self.native = QCheckBox("Use the firmware framebuffer instead of the native display driver\n"
+                                "(fallback: no brightness control or screen-off)")
+        self.native.setChecked(self.s.value("framebuffer_display", False, type=bool))
         form.addRow("Display:", self.native)
         self.test_boot = QCheckBox("Test boot only: flash the kernel and check it answers over USB,\n"
                                    "without erasing or installing anything")
@@ -468,7 +465,7 @@ class SettingsDialog(QDialog):
         self.s.setValue("github_repo", self.repo.text().strip())
         self.s.setValue("kernel_package", self.pkg.text().strip())
         self.s.setValue("extra_cmdline", self.cmdline.text().strip())
-        self.s.setValue("native_display", self.native.isChecked())
+        self.s.setValue("framebuffer_display", self.native.isChecked())
         self.s.setValue("test_boot", self.test_boot.isChecked())
         self.s.setValue("kernel_only", self.kernel_only.isChecked())
         self.accept()
@@ -605,8 +602,8 @@ class MainWindow(QMainWindow):
                              distro=self.p_distro.selected,
                              kernel_package=Path(pkg) if pkg else None, github_repo=repo,
                              extra_cmdline=self.settings.value("extra_cmdline", ""),
-                             display="native-display" if self.settings.value(
-                                 "native_display", False, type=bool) else "framebuffer",
+                             display="framebuffer" if self.settings.value(
+                                 "framebuffer_display", False, type=bool) else "native-display",
                              test_boot=self.settings.value("test_boot", False, type=bool),
                              kernel_only=self.settings.value("kernel_only", False, type=bool))
         ip = self.p_install

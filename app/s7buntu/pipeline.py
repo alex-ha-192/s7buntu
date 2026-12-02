@@ -27,7 +27,7 @@ class Plan:
     github_repo: str = ""                # where kernel packages are published
     workdir: Path = field(default_factory=lambda: fetch.cache_dir() / "work")
     extra_cmdline: str = ""
-    display: str = "framebuffer"         # or "native-display" (experimental DTB variant)
+    display: str = "native-display"      # or "framebuffer" (the firmware's framebuffer, fallback)
     test_boot: bool = False              # flash and boot the kernel, leave userdata alone
     kernel_only: bool = False            # new kernel and modules for the installed system
     distro_family: str = ""              # overrides distro.family (kernel-only: read from the tablet)
@@ -87,16 +87,15 @@ def build_boot_images(plan: Plan, pkg: KernelPackage, r: Reporter) -> dict[str, 
     """BOOT, DTBO and VBMETA images for this device and distro."""
     r.stage("boot", "Building the boot image")
     dtb_member = pkg.manifest["devices"].get(plan.device.id)
-    if plan.display == "native-display":
-        # 2026-12-02 on an SM-T870: the panel showed rows of colour with it
-        # (twice, the second time after the review fixes 9021/9022), and marks
-        # stayed visible even on the bootloader's screen afterwards.
-        raise PipelineError("The native display driver is disabled: on a real tablet it "
-                            "corrupted the picture and left marks on the panel. "
-                            "The framebuffer display is used instead.")
     if plan.display != "framebuffer":
-        dtb_member = pkg.manifest.get("variants", {}).get(plan.device.id, {}).get(plan.display)
-        if not dtb_member:
+        variant = pkg.manifest.get("variants", {}).get(plan.device.id, {}).get(plan.display)
+        if variant:
+            dtb_member = variant
+        elif plan.display == "native-display":
+            # Older or custom packages: the firmware framebuffer still works
+            r.log("This kernel package has no native display device tree for "
+                  f"{plan.device.name}; using the firmware framebuffer (no brightness control).")
+        else:
             raise PipelineError(f"This kernel package has no {plan.display} device tree for "
                                 f"{plan.device.name}")
     if not dtb_member:
