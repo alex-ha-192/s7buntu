@@ -13,14 +13,14 @@ Kernel: Linux 7.3 + the Tab S7+ series ([JeyKul/gts7xl-mainline](https://github.
 | Display (experimental, opt-in) | | `panel-novatek-nt36523` extended with a `samsung,gts7l-csot-nt36523` entry: the vendor on-sequence packet for packet, 1600×2560 at 120 Hz, three C-PHY trios per link, DCS brightness 0–382 sent on both links. `*-native-display` device trees enable MDSS, both DSIs and `phy-type = <PHY_TYPE_CPHY>` on both PHYs (the same layout the Xiaomi Pad 5 Pro uses upstream) | Unknown: the first thing to try after a working framebuffer boot. If the panel doesn't come up the screen goes dark, but USB networking still works, and flashing the default tree again brings the picture back |
 | GPU (Adreno 650) | ✅ | Same; zap firmware copied from the tablet at first boot | With the native display: GPU-composited GNOME. With the framebuffer: GNOME renders in software |
 | Touch | ST FTS (different chip) | NT36523 in-cell, I2C `0x01` on i2c5, IRQ GPIO 15. `novatek-nvt-ts` extended for it (no reset or supply handling, chip ID logged) | Probable; the most important thing to verify |
-| S Pen (Wacom W9021) | ✅ | Same bus and IRQ; supply moved to GPIO 26 (GPIO 93 is the LCD buck here) | Likely; axes may need flipping (stock inverts X instead of Y) |
+| S Pen (Wacom W9021) | ✅ | Same bus and IRQ; supply moved to GPIO 26 (GPIO 93 is the LCD buck here). Range read from the digitizer, 237×148 mm and Samsung's axis transform for this tablet (`wacom,invert = <1 0 1>`) in the device tree | Booted: `digitizer not responding` (-ENXIO). The driver now logs whether it sits in firmware-update mode (0x09); needs `i2cdetect -y 17` on the tablet |
 | Book Cover Keyboard (pogo) | ✅ | Same bus, GPIOs and protocol; the 11" keyboard has a different top row | Keys work; the F-row may map differently |
 | Wi-Fi / Bluetooth (QCA6390) | ✅ | Same GPIOs, same firmware | Likely |
 | Battery, charging (MAX77705) | ✅ | Same; 8000 mAh set | Likely |
 | Speakers (4× CS35L41) | ✅ | Same addresses; calibration from the tablet's EFS | Likely, needs checking |
-| Cameras | ✅ | Same camera GPIOs and buses in the vendor tree | Likely; unverified |
-| Sensors (SLPI: accelerometer, light) | ✅ via `gts7xl-sensord` (userspace, not shipped here) | Same DSP | Not wired up in S7-buntu yet: no auto-rotate |
-| Suspend | 🟡 | | Expect battery drain |
+| Cameras | ✅ | Samsung's tree for every 11" revision includes the S7+'s camera file (s5k3m5 rear, s5k5e9 ultrawide, s5k4ha front) | Likely; libcamera tuning, CPU debayer and DMA-heap access shipped; unverified |
+| Sensors (SLPI: accelerometer, light) | ✅ via `gts7xl-sensord` | Same DSP; sensor configs and registry copied read-only from the tablet's vendor and persist | Shipped (sensord, auto-rotate and auto-brightness through iio-sensor-proxy); not yet booted. Accelerometer mount matrix taken from the S7+ |
+| Suspend | 🟡 | | Switched off for now (systemd, logind, GNOME): the first try never woke up |
 | Fingerprint | ❌ (TrustZone) | | No |
 | LTE modem (SM-T875) | n/a | SDX55 | No |
 
