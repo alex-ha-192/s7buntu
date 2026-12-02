@@ -1,0 +1,83 @@
+From 553d020291006711f10b380fc5dd729ed8d8abea Mon Sep 17 00:00:00 2001
+From: s7buntu <s7buntu@localhost>
+Date: Wed, 2 Dec 2026 01:47:16 +0000
+Subject: [PATCH] arm64: cpuinfo: show the SoC name from the device tree as
+ model name
+
+arm64 /proc/cpuinfo has no CPU model line, so GNOME Settings -> About
+(libgtop: 'model name', 'cpu', 'Processor' or 'Model Name') shows no
+processor. Print 'model name' from an optional 'cpu-model-name'
+property of the device tree root, and set it to 'Qualcomm Snapdragon
+865+' for the Galaxy Tab S7. 32-bit tasks keep their compat line.
+---
+ .../dts/qcom/sm8250-samsung-gts7lwifi.dts     |  5 ++++
+ arch/arm64/kernel/cpuinfo.c                   | 26 +++++++++++++++++++
+ 2 files changed, 31 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7lwifi.dts b/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7lwifi.dts
+index 73e7d731b..e23e5291d 100644
+--- a/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7lwifi.dts
++++ b/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7lwifi.dts
+@@ -150,3 +150,8 @@ touchscreen@1 {
+ &sound {
+ 	model = "Galaxy Tab S7";
+ };
++
++/* Shown as the processor in /proc/cpuinfo ("model name") and desktop About pages */
++/ {
++	cpu-model-name = "Qualcomm Snapdragon 865+";
++};
+diff --git a/arch/arm64/kernel/cpuinfo.c b/arch/arm64/kernel/cpuinfo.c
+index 45c63f3d7..d29ed88b1 100644
+--- a/arch/arm64/kernel/cpuinfo.c
++++ b/arch/arm64/kernel/cpuinfo.c
+@@ -17,6 +17,8 @@
+ #include <linux/elf.h>
+ #include <linux/init.h>
+ #include <linux/kernel.h>
++#include <linux/of.h>
++#include <linux/slab.h>
+ #include <linux/personality.h>
+ #include <linux/preempt.h>
+ #include <linux/printk.h>
+@@ -219,6 +221,28 @@ static const char *const compat_hwcap2_str[] = {
+ };
+ #endif /* CONFIG_COMPAT */
+ 
++/*
++ * The SoC's marketing name, from the device tree root's "cpu-model-name"
++ * property: arm64 has no CPU model string of its own, so desktop "About"
++ * pages (GNOME's reads "model name" through libgtop) showed nothing.
++ */
++static const char *cpu_model_name;
++
++static int __init cpuinfo_model_name_init(void)
++{
++	struct device_node *root = of_find_node_by_path("/");
++
++	if (root) {
++		const char *name;
++
++		if (!of_property_read_string(root, "cpu-model-name", &name))
++			cpu_model_name = kstrdup_const(name, GFP_KERNEL);
++		of_node_put(root);
++	}
++	return 0;
++}
++core_initcall(cpuinfo_model_name_init);
++
+ static int c_show(struct seq_file *m, void *v)
+ {
+ 	int j;
+@@ -236,6 +260,8 @@ static int c_show(struct seq_file *m, void *v)
+ 	if (compat)
+ 		seq_printf(m, "model name\t: ARMv8 Processor rev %d (%s)\n",
+ 			   MIDR_REVISION(midr), COMPAT_ELF_PLATFORM);
++	else if (cpu_model_name)
++		seq_printf(m, "model name\t: %s\n", cpu_model_name);
+ 
+ 	seq_printf(m, "BogoMIPS\t: %lu.%02lu\n",
+ 		   loops_per_jiffy / (500000UL/HZ),
+-- 
+2.56.1
+
