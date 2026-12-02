@@ -202,3 +202,7 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
   touchscreen, which this board doesn't have, so it stayed off. Patch 9015. Package rebuilt;
   the waiting update restarted with it (still needs Download Mode, see Needs me).
 
+- 09:20 Still waiting for Download Mode (update ready on the PC). Ported the S7+ sleep hooks
+  (Wi-Fi PCIe down, sensor streams paused, Bluetooth off during sleep); inert while suspend is off.
+  CI cancels a running build on each push (newest wins), so `kernel-latest` is still 00:55;
+  the build for d881349 is running.
