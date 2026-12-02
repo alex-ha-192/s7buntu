@@ -394,7 +394,8 @@ class Worker(pipeline.Reporter):
                     automatic=lambda: self.automatic)
                 self.b.finished.emit(True, f"kernel updated: {family}")
                 return
-            images = pipeline.build_boot_images(self.plan, pkg, self)
+            images = (pipeline.build_boot_images(self.plan, pkg, self) if self.plan.test_boot
+                      else pipeline.installer_boot_images(self.plan, pkg, self))
             root = None if self.plan.test_boot else pipeline.prepare_root(self.plan, self)
             self.ensure_download_mode()
             pipeline.flash_boot(images, self, reenter=self.reenter if self.automatic else None,
@@ -405,7 +406,10 @@ class Worker(pipeline.Reporter):
                 self.b.finished.emit(True, f"test boot passed: {hello.get('model')}, "
                                            f"kernel {hello.get('kernel')}")
                 return
-            pipeline.install_root(root, pkg, self, feats=pipeline.features(self.plan))
+            pipeline.finish_install(self.plan, pkg, root, self,
+                                    ensure_download_mode=lambda why: self.ensure_download_mode(why, link_timeout=300),
+                                    reenter=self.reenter, pit_cache=fetch.cache_dir(),
+                                    automatic=lambda: self.automatic)
             self.b.finished.emit(True, "")
         except InterruptedError:
             self.b.finished.emit(False, "Cancelled.")

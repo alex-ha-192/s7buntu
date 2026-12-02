@@ -187,3 +187,35 @@ def test_download_extract_install(tmp_path, mirror, monkeypatch):
     img = tmp_path / "check.img"
     img.write_bytes((parts / "userdata").read_bytes()[:40 * MiB])
     subprocess.run(["e2fsck", "-fn", str(img)], check=True, capture_output=True)
+
+
+def test_full_install_starts_the_installer_even_over_an_installed_system(tmp_path, monkeypatch):
+    # Over an installed Fedora the normal kernel boots Fedora, and the installer
+    # never answers: a full install flashes s7.install first, the normal kernel last.
+    cat = catalog.load()
+    pkg_path, _, _ = _kernel_package(tmp_path)
+    pkg = pipeline.open_kernel_package(pkg_path)
+    plan = pipeline.Plan(cat.devices["gts7lwifi"], cat.kernels["mainline"],
+                         cat.distros["fedora-45-workstation"], kernel_package=pkg_path,
+                         workdir=tmp_path / "work", gaming=True)
+    first = bootimg.BootImage.unpack(pipeline.installer_boot_images(plan, pkg, R())["BOOT"].read_bytes())
+    assert "s7.install" in first.cmdline.split()
+
+    calls = []
+
+    class FakeInst:
+        def reboot_download(self):
+            calls.append("reboot_download")
+
+    monkeypatch.setattr(pipeline, "install_root",
+                        lambda root, pkg, r, inst=None, feats=None, reboot=True:
+                        calls.append(("install_root", tuple(feats), reboot)))
+    monkeypatch.setattr(pipeline, "flash_boot",
+                        lambda images, r, **kw: calls.append(
+                            ("flash", bootimg.BootImage.unpack(images["BOOT"].read_bytes()).cmdline)))
+    pipeline.finish_install(plan, pkg, object(), R(), ensure_download_mode=lambda why: calls.append("download"),
+                            inst=FakeInst())
+    assert calls[0] == ("install_root", ("gaming",), False)
+    assert calls[1:3] == ["reboot_download", "download"]
+    kind, cmdline = calls[3]
+    assert kind == "flash" and "s7.install" not in cmdline.split() and "s7.distro=fedora" in cmdline

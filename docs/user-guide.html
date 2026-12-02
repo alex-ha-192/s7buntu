@@ -220,8 +220,9 @@ python3 tools/s7-report.py      <span class="c"># optional: hardware report whil
 ./build/S7-buntu-0.1.0-x86_64.AppImage install --device gts7lwifi --distro fedora-45-workstation \
     --kernel-package build/kernel/s7buntu-kernel-mainline.tar.xz
 <span class="c"># Ubuntu: --distro ubuntu-26.04</span></pre></div>
-<p>The app downloads the official image (and checks its SHA-256), flashes the boot partitions, streams the
-   system to the tablet over USB, checks what was written, and restarts. GNOME's first-run setup then creates your user.
+<p>The app downloads the official image (and checks its SHA-256), flashes the installer kernel, streams the
+   system to the tablet over USB, checks what was written, then restarts the tablet into Download Mode once more
+   and flashes the normal kernel. This also works over an existing S7-buntu system. GNOME's first-run setup then creates your user.
    A fresh install includes every fix in the overlay, so there is nothing to set up by hand afterwards.</p>
 
 <h2 id="gaming">Gaming: Steam and FEX-Emu <small>(optional)</small></h2>

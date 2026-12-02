@@ -71,7 +71,7 @@ The tablet's bootloader must be unlocked first (OEM unlocking, then Volume Up + 
 | `tests/` | `pytest`: boot images byte-identical to AOSP `mkbootimg`, image extraction from MBR/GPT ext4/btrfs disks, the installer protocol against the real `s7tool` (native and aarch64 under qemu), and the full pipeline |
 
 ```sh
-python3 -m pytest -q tests                 # 75 tests (7 skipped without qemu)
+python3 -m pytest -q tests                 # 76 tests (7 skipped without qemu)
 devices/gts7-mainline/build.sh build/kernel   # device package (cross-compiles, ~1 h on 2 cores)
 packaging/build-appimage.sh                # build/S7-buntu-<version>-x86_64.AppImage
 ```

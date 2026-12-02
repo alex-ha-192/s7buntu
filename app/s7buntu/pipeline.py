@@ -305,8 +305,40 @@ def test_boot(r: Reporter, inst: Installer | None = None) -> dict:
     return hello
 
 
+def installer_boot_images(plan: Plan, pkg: KernelPackage, r: Reporter) -> dict[str, Path]:
+    """Boot images that always start the installer (s7.install).
+
+    A full install must not depend on userdata being empty: over an installed
+    Fedora or Ubuntu, the normal kernel boots that system and the installer
+    never answers (owner, 2026-12-02). The normal kernel follows in
+    finish_install().
+    """
+    return build_boot_images(replace(plan, test_boot=True, distro_family=""), pkg, r)
+
+
+def finish_install(plan: Plan, pkg: KernelPackage, root: diskimage.RootImage, r: Reporter,
+                   ensure_download_mode: Callable[[str], None],
+                   reenter: Callable[[], bool] | None = None,
+                   pit_cache: Path | None = None,
+                   inst: Installer | None = None,
+                   automatic: Callable[[], bool] = lambda: True) -> None:
+    """After the installer kernel was flashed: write the system, then flash the normal kernel."""
+    inst = inst or Installer()
+    install_root(root, pkg, r, inst=inst, feats=features(plan), reboot=False)
+    images = build_boot_images(plan, pkg, r)
+    r.stage("reboot", "Restarting into Download Mode for the final kernel")
+    try:
+        inst.reboot_download()
+    except (OSError, InstallerError) as e:
+        r.log(f"restart into Download Mode failed ({e})")
+    ensure_download_mode("Flashing the kernel for normal boot")
+    flash_boot(images, r, reenter=reenter if automatic() else None, pit_cache=pit_cache,
+               device_id=plan.device.id)
+
+
 def install_root(root: diskimage.RootImage, pkg: KernelPackage, r: Reporter,
-                 inst: Installer | None = None, feats: list[str] | None = None) -> None:
+                 inst: Installer | None = None, feats: list[str] | None = None,
+                 reboot: bool = True) -> None:
     inst = inst or Installer()
     r.stage("connect", "Waiting for the tablet's installer over USB")
     hello = inst.wait(timeout=600, cancelled=r.cancelled)
@@ -329,8 +361,9 @@ def install_root(root: diskimage.RootImage, pkg: KernelPackage, r: Reporter,
         send_features(inst, feats or [], r)
         inst.finalize()
         r.log(f"kernel modules for {pkg.manifest.get('kernel_release')} installed")
-    r.stage("reboot", "Starting the new system")
-    inst.reboot()
+    if reboot:
+        r.stage("reboot", "Starting the new system")
+        inst.reboot()
 
 
 KNOWN_FAMILIES = ("fedora", "ubuntu")

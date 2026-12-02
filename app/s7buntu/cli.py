@@ -215,7 +215,8 @@ def main(argv=None):
             print(f"\nKernel updated; the installed {family} system is starting.")
         elif a.cmd == "install":
             pkg = pipeline.get_kernel_package(plan, rep)
-            images = pipeline.build_boot_images(plan, pkg, rep)
+            images = (pipeline.build_boot_images(plan, pkg, rep) if plan.test_boot
+                      else pipeline.installer_boot_images(plan, pkg, rep))
             root = None if plan.test_boot else pipeline.prepare_root(plan, rep)
             dm = DownloadMode(rep)
             dm.ensure()
@@ -230,7 +231,10 @@ def main(argv=None):
                 print(f"\nTest boot passed: {hello.get('model')}, kernel {hello.get('kernel')}, "
                       f"userdata {hello.get('userdata', 0) >> 30} GiB. Nothing else was changed.")
                 return 0
-            pipeline.install_root(root, pkg, rep, feats=pipeline.features(plan))
+            pipeline.finish_install(plan, pkg, root, rep,
+                                    ensure_download_mode=lambda why: dm.ensure(why, link_timeout=300),
+                                    reenter=dm.reenter, pit_cache=fetch.cache_dir(),
+                                    automatic=lambda: dm.automatic)
             print(f"\nDone: {plan.distro.name} is starting on the tablet.")
     except (pipeline.PipelineError, flasher.FlashError) as e:
         print(f"\nerror: {e}", file=sys.stderr)
