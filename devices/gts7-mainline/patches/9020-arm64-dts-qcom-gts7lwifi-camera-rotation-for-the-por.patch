@@ -1,0 +1,49 @@
+From b31dd434d0fe320d922b3379a400c24bda584d44 Mon Sep 17 00:00:00 2001
+From: s7buntu <s7buntu@localhost>
+Date: Wed, 2 Dec 2026 13:10:00 +0000
+Subject: [PATCH] arm64: dts: qcom: gts7lwifi: camera rotation for the
+ portrait-scanned panel
+
+The Tab S7+ rotations are relative to its landscape-scanned panel; this
+panel scans in portrait and is turned by its orientation property, so
+each camera needs a quarter turn more (rear 180, front 0, ultrawide 180).
+Seen on an SM-T870: the camera app's picture was a quarter turn off.
+---
+ .../dts/qcom/sm8250-samsung-gts7lwifi.dts     | 24 +++++++++++++++++++
+ 1 file changed, 24 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7lwifi.dts b/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7lwifi.dts
+index 94eb347a5..dfd1f53aa 100644
+--- a/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7lwifi.dts
++++ b/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7lwifi.dts
+@@ -192,3 +192,27 @@ pen@56 {
+ 		touchscreen-swapped-x-y;
+ 	};
+ };
++
++/*
++ * Cameras: the Tab S7+ values are relative to its landscape-scanned panel;
++ * this panel scans in portrait and is turned to landscape by its orientation
++ * property, so every camera needs a quarter turn more (owner, SM-T870: the
++ * picture was a quarter turn anticlockwise in the camera app).
++ */
++&cci0_i2c0 {
++	camera@2d {	/* rear, s5k3m5 */
++		rotation = <180>;
++	};
++};
++
++&cci0_i2c1 {
++	camera@2d {	/* front, s5k4ha */
++		rotation = <0>;
++	};
++};
++
++&cci1_i2c0 {
++	camera@10 {	/* rear ultrawide, s5k5e9 */
++		rotation = <180>;
++	};
++};
+-- 
+2.56.1
+
