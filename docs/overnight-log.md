@@ -342,3 +342,10 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
   Adreno GPU. Report now lists oopses/warnings of the last five boots and decodes pstore dumps.
 - 18:13 Kernel-only update with the app's new default (native display, no flags): OK.
 
+- 18:27 Test: panel ESD recovery (9032) + suspend on the power key. The ESD handler fired 4.2 s into
+  boot and re-sent the panel's init sequence while video was running: the picture broke (owner:
+  "The display is fucked"). 18:29 restored with the framebuffer; 18:32 back to the pre-ESD native
+  build (ESD and suspend reverted, af9f836). Likely cause: Samsung's DT notes "te gpio is used for
+  esd detection" and the S7+ base uses GPIO 66 as the TE (mdp_vsync) pin, so its rising edges are
+  ordinary frame pulses, not faults. Don't retry ESD without first sampling GPIO 66 on a running
+  panel (read-only) and reading how Samsung's ss_esd code decides a fault. Suspend not tested yet.
