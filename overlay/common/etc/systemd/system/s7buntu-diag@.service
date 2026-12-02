@@ -10,6 +10,7 @@ StandardError=journal
 RuntimeMaxSec=300
 # Reads the system; the only change it can make is a restart into Download Mode
 ProtectSystem=full
-ProtectHome=yes
+# read-only, not yes: wpctl reaches the user's PipeWire socket in /run/user
+ProtectHome=read-only
 PrivateTmp=yes
 NoNewPrivileges=yes

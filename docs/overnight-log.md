@@ -79,13 +79,11 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
 - Docs (CLAUDE.md, bring-up.md) once results are in.
 
 ### Needs me (exact actions, in order)
-- **Cameras:** open the Camera app (Snapshot) and switch between cameras: do you get a picture
-  from the rear and the front camera? (No `cam`/GStreamer libcamera tools on Fedora to check it
-  myself.)
-- **Log in and check (since 10:55):** brightness slider and keys; sound from the speakers (and
-  that Settings → Sound shows "Speakers" as the output); auto-rotate in all four directions; the
-  artifacts on switches and when maximising; typing stutter. Then I make the native display the
-  default for new installs.
+- **Check after the 13:04 update** (framebuffer display, you're logged in): is the corruption at
+  the logo and screen edges gone? Is auto-rotate right in all four directions now? Do the
+  speakers play, and is "Speakers" the output in Settings → Sound? Brightness can't work until
+  the native display does (the panel takes brightness only over the display link).
+- **Cameras:** Camera app (Snapshot), rear and front: picture or not?
 
 ## Timeline
 
@@ -261,4 +259,9 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
 - 12:55 **Owner: the native display shows rows of colour wherever it draws** (so no login since
   10:46 was this). Reverted to the framebuffer kernel at 12:56 (automatic). Native display back
   to "left to do".
+- 13:00 Owner: auto-rotate 180 degrees off; corruption around the logo/screen edges that stays
+  into GNOME (framebuffer). Rotation: a quarter turn the other way from the S7+ matrix. Display:
+  nothing in Linux kept the bootloader's display bandwidth and MMCX level; simpledrm now votes
+  for interconnect bandwidth (9018) and the framebuffer node holds MMCX at nominal plus both
+  MDP paths (9019). 13:04 installed; votes confirmed (3.9 GB/s per path, MMCX 256).
 
