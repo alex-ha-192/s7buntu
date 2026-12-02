@@ -19,6 +19,34 @@ tablet plugged in over USB.
   initramfs version changed (`common/`, `ubuntu/`, `fedora/`).
 - User docs: `docs/bring-up.md`, `docs/hardware-status.md`, guide artifact.
 
+## Standing goal: every feature working (owner's requirement)
+
+Every session continues this list until each item is done **and confirmed on the
+real tablet** (logs, sysfs, command output; not just compiled). Fedora first, but
+anything distro-specific needs both `overlay/fedora` and `overlay/ubuntu`. Fixes
+reach the installed system through the kernel-only update, and a fresh install
+from the app must get everything without manual steps. Status per item lives in
+`docs/hardware-status.md` and at the top of `docs/overnight-log.md`.
+
+1. GNOME login works (no return to the login screen).
+2. Wi-Fi: device up, scans, the tablet's own MAC (from efs).
+3. Bluetooth: controller up with the tablet's address (from efs), scans.
+4. Sound: speakers (4 amps with firmware + calibration) and mic as normal
+   PipeWire devices with working volume; left/right correct in landscape.
+5. Display/GPU/performance: native display (MDSS + panel driver), brightness
+   control (DCS 0-382, never fully black), screen off/on, GNOME on Adreno (not
+   llvmpipe), smooth scrolling, idle CPU near 0%.
+6. Suspend and shutdown: no shutdown/reboot hang; s2idle suspend/resume with the
+   power key and keyboard cover, screen off while suspended, sensible drain.
+   Suspend stays disabled until it is reliable.
+7. Cameras: rear and front produce frames through camss/libcamera.
+8. CPU shown as "Qualcomm Snapdragon 865+" in GNOME Settings -> About.
+9. S Pen: position and pressure, mapped to the built-in screen.
+10. Auto-rotate and auto-brightness (sensor DSP, gts7xl-sensord).
+11. Touch mapped correctly in landscape and after rotation; boot splash upright.
+12. Correct clock (RTC), video decode (venus), keyboard cover.
+13. The app's default kernel (`kernel-latest` release) is current; docs updated.
+
 ## Rules
 
 - Ask the owner before every flash and before anything that writes to the
