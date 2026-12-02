@@ -18,6 +18,20 @@ pre/*)
 	echo 1 > /sys/power/pm_print_times 2>/dev/null
 	echo 1 > /sys/power/pm_debug_messages 2>/dev/null
 	echo N > /sys/module/printk/parameters/console_suspend 2>/dev/null
+	# Under test (2026-12-02): s2idle with the deep CPU/cluster idle states
+	# restarted the tablet. Keep the CPUs in WFI while suspended, as the
+	# SteamOS Tab S7 port does (cpuidle.off=1; Iamtianyuyang/steamos-tabs7).
+	for st in /sys/devices/system/cpu/cpu*/cpuidle/state[1-9]/disable; do
+		[ "$(cat $st)" = 0 ] && echo $st && echo 1 > $st
+	done > $STATE/idle
+	# The first suspend after each boot is a pm_test "devices" run: drivers
+	# suspend and resume and the system wakes by itself after 5 s.
+	if [ ! -e /run/s7buntu-suspend-tested ]; then
+		touch /run/s7buntu-suspend-tested
+		echo devices > /sys/power/pm_test 2>/dev/null
+	else
+		echo none > /sys/power/pm_test 2>/dev/null
+	fi
 	if rfkill list bluetooth 2>/dev/null | grep -q "Soft blocked: no"; then
 		touch $STATE/bt
 		rfkill block bluetooth
@@ -32,10 +46,12 @@ pre/*)
 	[ -e $STATE/bt ] && sleep 1
 	;;
 post/*)
+	[ -s $STATE/idle ] && for st in $(cat $STATE/idle); do echo 0 > $st; done
+	echo none > /sys/power/pm_test 2>/dev/null
 	[ -e $STATE/pci ] && echo 1 > /sys/bus/pci/rescan
 	[ -s $STATE/sensors ] && systemctl start --no-block $(cat $STATE/sensors)
 	[ -e $STATE/bt ] && rfkill unblock bluetooth
-	rm -f $STATE/pci $STATE/sensors $STATE/bt
+	rm -f $STATE/pci $STATE/sensors $STATE/bt $STATE/idle
 	;;
 esac
 exit 0

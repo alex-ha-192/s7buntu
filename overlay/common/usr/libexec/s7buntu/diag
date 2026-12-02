@@ -108,6 +108,8 @@ report() {
 	s pstore; ls -l /sys/fs/pstore /var/lib/systemd/pstore 2>&1
 	s suspend; cat /sys/power/mem_sleep /sys/power/state 2>&1
 	echo "wakeup irq: $(cat /sys/power/pm_wakeup_irq 2>&1)"
+	echo "pm_test: $(cat /sys/power/pm_test 2>&1)"
+	for c in /sys/devices/system/cpu/cpu0/cpuidle/state*; do echo "$(basename $c) $(cat $c/name) disable=$(cat $c/disable) usage=$(cat $c/usage) s2idle=$(cat $c/s2idle/usage 2>/dev/null)"; done
 	cat /sys/kernel/debug/suspend_stats 2>&1 | head -n 20
 	awk 'NR==1 || $3 > 0' /sys/kernel/debug/wakeup_sources 2>/dev/null | cut -c1-120 | head -n 30
 	journalctl -b 0 -k --no-pager -o short-monotonic | grep -E "PM: |s2idle|Freezing|Restarting tasks|wakeup|pwrkey" | tail -n 60
