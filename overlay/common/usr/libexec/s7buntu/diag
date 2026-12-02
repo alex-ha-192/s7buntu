@@ -106,6 +106,9 @@ report() {
 	s i2c; ls -l /sys/bus/i2c/devices
 	s modules; lsmod
 	s pstore; ls -l /sys/fs/pstore /var/lib/systemd/pstore 2>&1
+	s backlight; for b in /sys/class/backlight/*; do [ -e "$b" ] || continue
+		echo "$(basename $b): brightness=$(cat $b/brightness) actual=$(cat $b/actual_brightness) max=$(cat $b/max_brightness) type=$(cat $b/type) bl_power=$(cat $b/bl_power)"; done
+	journalctl -b 0 --no-pager -o short-monotonic | grep -iE "backlight|brightness" | grep -v "kbd backlight" | tail -n 20
 	s suspend; cat /sys/power/mem_sleep /sys/power/state 2>&1
 	echo "wakeup irq: $(cat /sys/power/pm_wakeup_irq 2>&1)"
 	echo "pm_test: $(cat /sys/power/pm_test 2>&1)"
