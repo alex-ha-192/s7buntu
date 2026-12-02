@@ -1,0 +1,16 @@
+# From the Galaxy Tab S7+ mainline project, https://github.com/JeyKul/gts7xl-mainline,
+# Copyright (c) 2026 JeyKul (MIT License).
+# Started by udev when the sensor DSP appears (70-s7buntu-sensors.rules).
+[Unit]
+Description=S7-buntu: file service for the sensor DSP
+After=systemd-udevd.service
+
+[Service]
+ExecStart=/usr/libexec/s7buntu/gts7xl-sensord --serve /var/lib/s7buntu/sensord
+Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=-/var/lib/s7buntu/sensord/mnt/vendor/persist/sensors

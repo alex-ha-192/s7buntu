@@ -85,6 +85,10 @@ ${CROSS_COMPILE}strip "$I"/bin/s7tool "$I"/bin/usbroute
 cp -a "$TOP"/overlay "$I"/s7/overlay
 # The installed system sets up the same USB link (s7buntu-usb-net)
 install -m755 "$I"/bin/usbroute "$I"/s7/overlay/common/usr/libexec/s7buntu/usbroute
+# Sensor DSP client (screen rotation, automatic brightness), from the Tab S7+ project
+$CC -static -O2 -std=gnu11 -Wall -o "$I"/s7/overlay/common/usr/libexec/s7buntu/gts7xl-sensord \
+	"$TOP"/devices/gts7-mainline/sensord/src/*.c
+${CROSS_COMPILE}strip "$I"/s7/overlay/common/usr/libexec/s7buntu/gts7xl-sensord
 VERSION=$(git -C "$TOP" describe --always --dirty 2>/dev/null || date +%Y%m%d%H%M)
 echo "$VERSION" > "$I"/s7/VERSION
 # Built into the kernel: the Samsung bootloader gets an empty ramdisk

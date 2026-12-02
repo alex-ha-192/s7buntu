@@ -23,6 +23,11 @@
   re-checked against Samsung's panel tree, all match. Brightness never fully black (9012:
   lowest level 3 = 4 cd/m2 unless the screen is blanked). GNOME GPU/panel udev rules added,
   active only with the native-display device tree.
+- Sensors (auto-rotate, automatic brightness, gyro/compass): gts7xl-sensord from the Tab S7+
+  project, cross-compiled into the overlay; sensor configs from vendor, registry from persist
+  (read-only), board revision from the bootloader's original arguments in
+  `/proc/device-tree/chosen/bootargs` (our forced command line drops it from /proc/cmdline).
+  The accelerometer mount matrix is the S7+'s; to check on the 11".
 
 ### Left to do, and why
 - Everything in the overnight list; in progress.
@@ -104,4 +109,5 @@
   gnome-shell drawing with llvmpipe on simpledrm.
 - Native display, Samsung `dsi_panel_NT36523_PPA957DB1_wqxga_video.dtsi`: 800x2560 per link,
   h 84/2/30, v 26/1/7, 120 Hz, C-PHY 3 trios, reset 0/12 1/12 0/12 1/12 ms. Our driver: same.
-
+- 02:10 Sensor port (see summary). firstboot runs on every boot and skips finished steps, so
+  the installed Fedora picks it up with the next kernel-only update.

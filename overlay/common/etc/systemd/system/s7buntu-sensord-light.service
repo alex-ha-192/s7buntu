@@ -1,0 +1,11 @@
+# From the Galaxy Tab S7+ mainline project, https://github.com/JeyKul/gts7xl-mainline,
+# Copyright (c) 2026 JeyKul (MIT License).
+[Unit]
+Description=S7-buntu: sensor DSP ambient light to IIO (automatic brightness)
+After=s7buntu-sensord-fs.service
+
+[Service]
+ExecStartPre=/usr/sbin/modprobe ssc-light-bridge
+ExecStart=/usr/libexec/s7buntu/sensord-light
+Restart=always
+RestartSec=10

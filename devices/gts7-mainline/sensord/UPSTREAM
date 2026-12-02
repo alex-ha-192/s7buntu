@@ -1,0 +1,3 @@
+gts7xl-sensord, copied unchanged from https://github.com/JeyKul/gts7xl-mainline
+(sensord/, commit 9d2f3d618f51a089f833b8a90ccc5dbd499412f3), MIT License (see LICENSE).
+build.sh cross-compiles it into the overlay as /usr/libexec/s7buntu/gts7xl-sensord.

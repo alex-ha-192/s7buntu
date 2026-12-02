@@ -58,3 +58,16 @@ def test_super_without_lp_metadata(tmp_path):
     sup.write_bytes(b"\0" * 16384)
     with pytest.raises(RuntimeError, match="no LP geometry"):
         dd.super_extents("vendor", str(sup))
+
+
+def test_board_revision_from_the_bootloader_arguments(tmp_path):
+    dd = _load()
+    args = tmp_path / "bootargs"
+    # The device tree property is NUL-terminated
+    args.write_bytes(b"console=null androidboot.revision=7 androidboot.serialno=X\0")
+    assert dd.board_revision(str(args)) == "7"
+
+
+def test_sensors_step_is_listed():
+    dd = _load()
+    assert "sensors" in dd.STEPS

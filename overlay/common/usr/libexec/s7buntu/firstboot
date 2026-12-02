@@ -45,6 +45,9 @@ copy_firmware() {
 	done
 	return 0
 }
+# The sensor DSP asks for its config files as soon as it starts: have them
+# ready before copy_firmware starts it (skipped once present)
+/usr/libexec/s7buntu/device-data sensors || echo "sensor files: copy failed"
 copy_firmware || echo "firmware copy failed"
 
 # ---- speaker firmware and calibration, Bluetooth and Wi-Fi addresses -------

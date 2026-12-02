@@ -1,0 +1,11 @@
+#!/bin/sh
+# S7-buntu: ambient light from the sensor DSP into the ssc-light-bridge IIO
+# device, where iio-sensor-proxy (GNOME automatic brightness) reads it.
+# From gts7xl-sensord-light of the Galaxy Tab S7+ mainline project,
+# https://github.com/JeyKul/gts7xl-mainline, Copyright (c) 2026 JeyKul (MIT License).
+N=$(grep -lx ssc-light /sys/bus/iio/devices/*/name 2>/dev/null | head -1)
+[ -n "$N" ] || { echo "no ssc-light IIO device" >&2; exit 1; }
+F=$(dirname "$N")/in_illuminance_input
+# The sensor's minimum rate is 20 Hz; pass on every 10th sample.
+stdbuf -oL /usr/libexec/s7buntu/gts7xl-sensord --stream ambient_light --wait 300 |
+	awk -v f="$F" '/^ambient_light / { if (++n % 10 == 0) { print $3 > f; close(f) } }'

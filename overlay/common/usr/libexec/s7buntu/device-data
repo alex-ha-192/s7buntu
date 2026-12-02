@@ -12,7 +12,8 @@ read-only loop device).
 
     device-data [--dest DIR] [--etc DIR] [--nm DIR] [step ...]
 
-Steps: amp-firmware, calibration, bt-address, wifi-address (default: all).
+Steps: amp-firmware, calibration, bt-address, wifi-address, sensors
+(default: all).
 A step whose output already exists is skipped. Exit status 1 if a step failed.
 """
 import argparse
@@ -187,8 +188,95 @@ def wifi_address(a):
     return addr
 
 
+def tree(src, dst):
+    n = 0
+    for root, _, files in os.walk(src):
+        out = os.path.join(dst, os.path.relpath(root, src))
+        os.makedirs(out, exist_ok=True)
+        for f in files:
+            shutil.copyfile(os.path.join(root, f), os.path.join(out, f))
+            n += 1
+    return n
+
+
+def put(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as f:
+        f.write(text + "\n")
+
+
+def board_revision(bootargs="/proc/device-tree/chosen/bootargs"):
+    """The bootloader's androidboot.revision. The kernel's forced command line
+    drops it from /proc/cmdline, but the device tree keeps what the bootloader
+    passed."""
+    for path in (bootargs, "/proc/cmdline"):
+        try:
+            m = re.search(r"androidboot\.revision=(\d+)", open(path, "rb").read().decode("ascii", "replace"))
+        except OSError:
+            continue
+        if m:
+            return m.group(1)
+    return None
+
+
+def sensors(a):
+    """What the sensor DSP asks the CPU for while it boots, served by
+    gts7xl-sensord: sensor configs from vendor, the factory registry from
+    persist, and the platform info it uses to pick configs.
+    From gts7xl-sensord-extract of the Galaxy Tab S7+ mainline project
+    (MIT License, see the header)."""
+    d = a.sensord
+    if os.path.exists(d + "/props"):
+        return "present"
+    rev = board_revision()
+    if rev is None:
+        raise RuntimeError("no androidboot.revision from the bootloader")
+    # vendor:/etc/sensors (configs for every sensor variant)
+    ext = super_extents("vendor")
+    if len(ext) > 1:
+        raise RuntimeError("vendor is split into %d pieces, not supported yet" % len(ext))
+    sectors, start = ext[0]
+    dev = run("losetup", "--find", "--show", "--read-only", "--offset", str(start * 512),
+              "--sizelimit", str(sectors * 512), os.path.realpath(PL + "super")).strip()
+    try:
+        with Ro(dev, None, "ro") as m:
+            n = tree(need(m + "/etc/sensors"), d + "/vendor/etc/sensors")
+    finally:
+        run("losetup", "--detach", dev)
+    # persist:/sensors (factory registry, calibration); the DSP generates its
+    # own registry when there is none
+    reg = d + "/mnt/vendor/persist/sensors/registry/registry"
+    os.makedirs(reg, exist_ok=True)
+    note = "no persist registry"
+    if os.path.exists(PL + "persist") and not os.listdir(reg):
+        with Ro(PL + "persist", None, "ro,noload") as m:
+            if os.path.isdir(m + "/sensors"):
+                note = "%d persist files" % tree(m + "/sensors", d + "/mnt/vendor/persist/sensors")
+        # The DSP compares this with its own version and re-parses without it
+        try:
+            os.unlink(d + "/mnt/vendor/persist/sensors/registry/sns_reg_version")
+        except FileNotFoundError:
+            pass
+    real = {}
+    for k in ("soc_id", "revision"):
+        try:
+            real[k] = open("/sys/devices/soc0/" + k).read().strip()
+        except OSError:
+            pass
+    s0 = d + "/sys/devices/soc0/"
+    put(s0 + "soc_id", real.get("soc_id", "356"))
+    put(s0 + "revision", real.get("revision", "2.1"))
+    put(s0 + "hw_platform", "MTP")          # stock DT: qcom,kona-mtp, board-id 8
+    put(s0 + "platform_subtype", "strange")  # as the Tab S7+ uses; picks the right configs there
+    put(s0 + "platform_subtype_id", "2")
+    put(s0 + "platform_version", "65536")
+    put(d + "/sys/class/sensors/ssc_core/ssc_hw_rev", rev)
+    put(d + "/props", "ro.revision=" + rev)  # last: marks the step done
+    return "board revision %s, %d vendor files, %s" % (rev, n, note)
+
+
 STEPS = {"amp-firmware": amp_firmware, "calibration": calibration,
-         "bt-address": bt_address, "wifi-address": wifi_address}
+         "bt-address": bt_address, "wifi-address": wifi_address, "sensors": sensors}
 
 
 def main(argv=None):
@@ -196,6 +284,7 @@ def main(argv=None):
     p.add_argument("--dest", default="/usr/lib/firmware")
     p.add_argument("--etc", default="/etc/s7buntu")
     p.add_argument("--nm", default="/etc/NetworkManager/conf.d")
+    p.add_argument("--sensord", default="/var/lib/s7buntu/sensord")
     p.add_argument("steps", nargs="*", help=", ".join(STEPS))
     a = p.parse_args(argv)
     a.steps = a.steps or list(STEPS)

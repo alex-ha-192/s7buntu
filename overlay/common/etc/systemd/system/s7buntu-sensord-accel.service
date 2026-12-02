@@ -1,0 +1,14 @@
+# From the Galaxy Tab S7+ mainline project, https://github.com/JeyKul/gts7xl-mainline,
+# Copyright (c) 2026 JeyKul (MIT License).
+[Unit]
+Description=S7-buntu: sensor DSP accelerometer as an input device (screen rotation)
+After=s7buntu-sensord-fs.service
+
+[Service]
+ExecStart=/usr/libexec/s7buntu/gts7xl-sensord --uinput --wait 300
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
