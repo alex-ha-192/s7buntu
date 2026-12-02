@@ -1,0 +1,43 @@
+#!/bin/sh
+# S7-buntu "gaming" feature: FEX-Emu, an x86-64 root filesystem and Steam.
+# The distribution parts (packages) are in feature-gaming-distro, from the
+# fedora/ or ubuntu/ overlay; this part is the same on both.
+# FEX-Emu: https://github.com/FEX-Emu/FEX (MIT). Steam: Valve's launcher
+# (steam-launcher_latest_all.deb), run through FEX as in Ubuntu's arm64 guide.
+set -eu
+. /usr/libexec/s7buntu/feature-gaming-distro
+C=/var/cache/s7buntu
+mkdir -p $C /etc/s7buntu
+
+echo "gaming: FEX-Emu"
+install_fex
+command -v FEXBash >/dev/null && command -v FEXInterpreter >/dev/null || { echo "FEX-Emu missing after install"; exit 1; }
+
+echo "gaming: x86-64 root filesystem"
+ROOTFS=
+for r in /usr/share/fex-emu/RootFS/default.erofs /usr/share/fex-emu/RootFS/default.ero; do
+	[ -s "$r" ] && ROOTFS=$r && break
+done
+if [ -z "$ROOTFS" ]; then
+	ROOTFS=$(/usr/libexec/s7buntu/fex-fetch rootfs "$ROOTFS_DISTRO" "$ROOTFS_VERSION" /usr/share/fex-emu/RootFS)
+fi
+echo "$ROOTFS" > /etc/s7buntu/fex-rootfs
+echo "  $ROOTFS"
+
+echo "gaming: Steam"
+/usr/libexec/s7buntu/fex-fetch get https://repo.steampowered.com/steam/archive/stable/steam-launcher_latest_all.deb $C/steam-launcher.deb
+install_steam_launcher $C/steam-launcher.deb
+[ -x /usr/bin/steam ] || { echo "Steam launcher missing after install"; exit 1; }
+# The menu entry starts Steam through FEX (/usr/local/share comes first in XDG_DATA_DIRS)
+if [ -f /usr/share/applications/steam.desktop ]; then
+	mkdir -p /usr/local/share/applications
+	sed 's|^Exec=/usr/bin/steam|Exec=/usr/libexec/s7buntu/steam-fex|; s|^Exec=steam|Exec=/usr/libexec/s7buntu/steam-fex|' \
+		/usr/share/applications/steam.desktop > /usr/local/share/applications/steam.desktop
+fi
+# FEX settings for the people who already have an account
+for h in /home/*; do
+	u=${h##*/}
+	id "$u" >/dev/null 2>&1 || continue
+	runuser -u "$u" -- /usr/libexec/s7buntu/fex-user-config || true
+done
+echo "gaming: check: $(runuser -u "$(ls /home | head -n 1)" -- FEXInterpreter /usr/bin/uname -m 2>&1 || true)"

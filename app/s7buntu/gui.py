@@ -184,6 +184,9 @@ class DistroPage(Page):
         self.kernel: catalog.Kernel | None = None
         self.holder = QVBoxLayout()
         self.body.addLayout(self.holder)
+        self.gaming = QCheckBox("Gaming: also set up Steam and FEX-Emu (runs x86 programs and games;\n"
+                                "installed by the tablet itself once it is on Wi-Fi, about 2 GB)")
+        self.body.addWidget(self.gaming)
         self.status = label("", "muted")
         self.body.addWidget(self.status)
         self.body.addStretch()
@@ -402,7 +405,7 @@ class Worker(pipeline.Reporter):
                 self.b.finished.emit(True, f"test boot passed: {hello.get('model')}, "
                                            f"kernel {hello.get('kernel')}")
                 return
-            pipeline.install_root(root, pkg, self)
+            pipeline.install_root(root, pkg, self, feats=pipeline.features(self.plan))
             self.b.finished.emit(True, "")
         except InterruptedError:
             self.b.finished.emit(False, "Cancelled.")
@@ -605,7 +608,8 @@ class MainWindow(QMainWindow):
                              display="framebuffer" if self.settings.value(
                                  "framebuffer_display", False, type=bool) else "native-display",
                              test_boot=self.settings.value("test_boot", False, type=bool),
-                             kernel_only=self.settings.value("kernel_only", False, type=bool))
+                             kernel_only=self.settings.value("kernel_only", False, type=bool),
+                             gaming=self.p_distro.gaming.isChecked())
         ip = self.p_install
         ip.headline.setText(f"Updating the kernel on your {plan.device.name}" if plan.kernel_only else
                             f"Installing {plan.distro.name} on your {plan.device.name}")

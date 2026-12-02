@@ -1,0 +1,12 @@
+# S7-buntu: set up the optional features chosen in the installer (gaming:
+# FEX-Emu and Steam) once the tablet is online; retries until each is done.
+[Unit]
+Description=S7-buntu: set up optional features once online
+ConditionPathExists=/var/lib/s7buntu/features
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=15min
+
+[Install]
+WantedBy=timers.target

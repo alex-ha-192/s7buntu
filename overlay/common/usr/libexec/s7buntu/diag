@@ -123,6 +123,9 @@ report() {
 	command -v monitor-sensor >/dev/null && timeout 3 monitor-sensor 2>&1 | head -n 8
 	s vulkan; ls -l /usr/share/vulkan/icd.d/ /etc/vulkan/icd.d/ 2>&1; ls -l /dev/dri/ 2>&1
 	if command -v vulkaninfo >/dev/null; then timeout 20 vulkaninfo --summary 2>&1 | head -n 60; else echo "vulkaninfo not installed (Fedora: vulkan-tools, Ubuntu: vulkan-tools)"; fi
+	s gaming; echo "features: $(cat /var/lib/s7buntu/features 2>/dev/null | tr '\n' ' ')"; ls -l /var/lib/s7buntu/features-done 2>/dev/null
+	echo "rootfs: $(cat /etc/s7buntu/fex-rootfs 2>/dev/null)"; command -v FEXInterpreter && FEXInterpreter --version 2>&1 | head -n 2; ls -l /proc/sys/fs/binfmt_misc/ 2>&1 | head -n 8
+	systemctl list-timers s7buntu-features.timer --no-pager 2>&1 | head -n 3; journalctl -u s7buntu-features --no-pager -o short-monotonic -n 40 2>&1
 	s kernel-problems; for b in 0 -1 -2 -3 -4; do
 		echo "--- boot $b: $(journalctl -b $b --no-pager -o short-iso -n 1 -q 2>/dev/null | cut -c1-25)"
 		journalctl -b $b -k --no-pager -o short-monotonic -q 2>/dev/null | grep -E -A28 "Oops|BUG:|WARNING:|Unable to handle|Kernel panic|hung_task|soft lockup|rcu.*stall" | head -n 90

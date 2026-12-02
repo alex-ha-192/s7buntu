@@ -190,6 +190,14 @@ if [ $MODE = finalize ]; then
 		date > /mnt/r/var/lib/s7buntu/modules-installed
 		log "finalize: modules installed: $(ls /mnt/r/usr/lib/modules | tr '\n' ' ')"
 		rc=0
+		# Optional parts chosen in the app (one word per line, e.g. "gaming");
+		# s7buntu-features.service sets them up once the system is online
+		FEAT=/run/s7buntu/files/features
+		if [ -f $FEAT ]; then
+			cat /mnt/r/var/lib/s7buntu/features $FEAT 2>/dev/null | grep -E '^[a-z0-9-]+$' | sort -u > /mnt/r/var/lib/s7buntu/features.new &&
+				mv /mnt/r/var/lib/s7buntu/features.new /mnt/r/var/lib/s7buntu/features
+			log "finalize: features: $(tr '\n' ' ' < /mnt/r/var/lib/s7buntu/features)"
+		fi
 	else
 		log "finalize: extracting modules failed"
 		rc=1

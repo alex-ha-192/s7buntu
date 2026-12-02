@@ -49,6 +49,7 @@ chmod +x S7-buntu-0.1.0-x86_64.AppImage
 ./S7-buntu-0.1.0-x86_64.AppImage install --test-boot --kernel-package s7buntu-kernel-mainline.tar.xz   # no data touched
 ./S7-buntu-0.1.0-x86_64.AppImage install --distro ubuntu-26.04 --kernel-package s7buntu-kernel-mainline.tar.xz
 ./S7-buntu-0.1.0-x86_64.AppImage install --framebuffer ...             # fallback: firmware framebuffer, no brightness control
+./S7-buntu-0.1.0-x86_64.AppImage install --gaming ...                  # also FEX-Emu + Steam, set up by the tablet once online
 ./S7-buntu-0.1.0-x86_64.AppImage boot-images -o out/   # boot/dtbo/vbmeta + an Odin AP tar for Windows users
 ```
 
@@ -70,7 +71,7 @@ The tablet's bootloader must be unlocked first (OEM unlocking, then Volume Up + 
 | `tests/` | `pytest`: boot images byte-identical to AOSP `mkbootimg`, image extraction from MBR/GPT ext4/btrfs disks, the installer protocol against the real `s7tool` (native and aarch64 under qemu), and the full pipeline |
 
 ```sh
-python3 -m pytest -q tests                 # 66 tests (7 skipped without qemu)
+python3 -m pytest -q tests                 # 75 tests (7 skipped without qemu)
 devices/gts7-mainline/build.sh build/kernel   # device package (cross-compiles, ~1 h on 2 cores)
 packaging/build-appimage.sh                # build/S7-buntu-<version>-x86_64.AppImage
 ```

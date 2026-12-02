@@ -1,0 +1,18 @@
+# S7-buntu "gaming" feature, Fedora part (sourced by feature-gaming).
+# FEX-Emu is in Fedora; its x86-64 root filesystem package installs
+# /usr/share/fex-emu/RootFS/default.erofs where available. Otherwise
+# feature-gaming downloads FEX's own Fedora image.
+ROOTFS_DISTRO=fedora
+ROOTFS_VERSION=44
+
+install_fex() {
+	dnf -y install fex-emu
+	dnf -y install --skip-unavailable fex-emu-rootfs-fedora || true
+}
+
+# Valve ships the launcher as a .deb only; its files (scripts, the bootstrap,
+# desktop entry, udev rules for controllers) are architecture-independent.
+install_steam_launcher() {
+	/usr/libexec/s7buntu/fex-fetch deb-extract "$1" /
+	udevadm control --reload 2>/dev/null || true
+}

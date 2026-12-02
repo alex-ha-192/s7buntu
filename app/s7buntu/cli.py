@@ -48,6 +48,7 @@ def _plan(cat, a) -> pipeline.Plan:
                          display="framebuffer" if a.framebuffer else "native-display",
                          test_boot=getattr(a, "test_boot", False),
                          kernel_only=getattr(a, "kernel_only", False),
+                         gaming=getattr(a, "gaming", False),
                          **({"workdir": Path(a.workdir)} if a.workdir else {}))
 
 
@@ -109,6 +110,10 @@ def main(argv=None):
                              "driver (fallback: no brightness control or screen-off)")
         sp.add_argument("--native-display", action="store_true",
                         help="native display driver (the default; kept for older scripts)")
+        sp.add_argument("--gaming", action="store_true",
+                        help="also set up FEX-Emu (x86 programs) and Steam; the tablet installs "
+                             "them itself once it is online (with --kernel-only: add them to "
+                             "the installed system)")
 
     b = sub.add_parser("boot-images", help="build boot, dtbo and vbmeta images (and an Odin AP tar)")
     common(b)
@@ -225,7 +230,7 @@ def main(argv=None):
                 print(f"\nTest boot passed: {hello.get('model')}, kernel {hello.get('kernel')}, "
                       f"userdata {hello.get('userdata', 0) >> 30} GiB. Nothing else was changed.")
                 return 0
-            pipeline.install_root(root, pkg, rep)
+            pipeline.install_root(root, pkg, rep, feats=pipeline.features(plan))
             print(f"\nDone: {plan.distro.name} is starting on the tablet.")
     except (pipeline.PipelineError, flasher.FlashError) as e:
         print(f"\nerror: {e}", file=sys.stderr)

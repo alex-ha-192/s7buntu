@@ -1,0 +1,11 @@
+[Unit]
+Description=S7-buntu: set up optional features (FEX-Emu, Steam)
+ConditionPathExists=/var/lib/s7buntu/features
+After=network-online.target s7buntu-firstboot.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/s7buntu/features
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=3h

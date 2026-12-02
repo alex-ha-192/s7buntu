@@ -1,0 +1,11 @@
+#!/bin/sh
+# S7-buntu: point FEX-Emu at the system's x86-64 root filesystem for this
+# user, unless they configured FEX themselves. Run as the user.
+R=$(cat /etc/s7buntu/fex-rootfs 2>/dev/null) || exit 0
+[ -n "$R" ] || exit 0
+for d in "${XDG_CONFIG_HOME:-$HOME/.config}/fex-emu" "$HOME/.fex-emu"; do
+	[ -e "$d/Config.json" ] && exit 0
+done
+for d in "${XDG_CONFIG_HOME:-$HOME/.config}/fex-emu" "$HOME/.fex-emu"; do
+	mkdir -p "$d" && printf '{\n  "Config": {\n    "RootFS": "%s"\n  }\n}\n' "$R" > "$d/Config.json"
+done

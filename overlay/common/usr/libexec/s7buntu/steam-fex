@@ -1,0 +1,4 @@
+#!/bin/sh
+# S7-buntu: Steam (x86) through FEX-Emu; installed with the "gaming" option.
+/usr/libexec/s7buntu/fex-user-config
+exec FEXBash steam "$@"

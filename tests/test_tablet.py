@@ -289,3 +289,34 @@ def test_waiting_for_the_link_stops_when_download_mode_appears(monkeypatch):
     assert tablet.enter_download_mode(host="127.0.0.1", link_timeout=300,
                                       find=lambda: object() if t["now"] >= 10 else None)
     assert t["now"] < 20
+
+
+def test_kernel_only_update_adds_gaming(tmp_path, monkeypatch, installer_with_fedora):
+    from s7buntu import catalog
+    from test_pipeline import _kernel_package
+    inst, parts = installer_with_fedora
+    _setup(tmp_path, monkeypatch)
+    cat = catalog.load()
+    pkg_path, _, _ = _kernel_package(tmp_path)
+    plan = pipeline.Plan(cat.devices["gts7lwifi"], cat.kernels["mainline"], cat.distros["fedora-45-workstation"],
+                         kernel_package=pkg_path, workdir=tmp_path / "work", kernel_only=True, gaming=True)
+    monkeypatch.setattr(tablet, "INSTALLER_PORT", inst.port)
+    pipeline.kernel_only_update(plan, pipeline.open_kernel_package(pkg_path), pipeline.Reporter(),
+                                ensure_download_mode=lambda why: None, pit_cache=tmp_path / "cache", inst=inst)
+    # Handed over before FINALIZE, which merges it into /var/lib/s7buntu/features
+    assert (parts / "files" / "features").read_text() == "gaming\n"
+
+
+def test_no_features_without_the_option(tmp_path, monkeypatch, installer_with_fedora):
+    from s7buntu import catalog
+    from test_pipeline import _kernel_package
+    inst, parts = installer_with_fedora
+    _setup(tmp_path, monkeypatch)
+    cat = catalog.load()
+    pkg_path, _, _ = _kernel_package(tmp_path)
+    plan = pipeline.Plan(cat.devices["gts7lwifi"], cat.kernels["mainline"], cat.distros["fedora-45-workstation"],
+                         kernel_package=pkg_path, workdir=tmp_path / "work", kernel_only=True)
+    monkeypatch.setattr(tablet, "INSTALLER_PORT", inst.port)
+    pipeline.kernel_only_update(plan, pipeline.open_kernel_package(pkg_path), pipeline.Reporter(),
+                                ensure_download_mode=lambda why: None, pit_cache=tmp_path / "cache", inst=inst)
+    assert not (parts / "files" / "features").exists()

@@ -1,0 +1,28 @@
+#!/bin/sh
+# S7-buntu: optional features chosen in the installer, one word per line in
+# /var/lib/s7buntu/features (written by the initramfs). Started by
+# s7buntu-features.timer until each one is done; each needs the network.
+#   gaming   FEX-Emu (x86 and x86-64 programs), an x86 root filesystem, Steam
+F=/var/lib/s7buntu/features
+DONE=/var/lib/s7buntu/features-done
+[ -s $F ] || exit 0
+mkdir -p $DONE
+for f in $(cat $F); do
+	[ -e $DONE/$f ] && continue
+	case "$f" in
+	gaming) ;;
+	*) echo "unknown feature '$f', ignored"; continue ;;
+	esac
+	if ! /usr/libexec/s7buntu/fex-fetch online; then
+		echo "$f: not online yet, trying again in 15 minutes"
+		exit 0
+	fi
+	echo "$f: setting up"
+	if /usr/libexec/s7buntu/feature-$f; then
+		date > $DONE/$f
+		echo "$f: ready"
+	else
+		echo "$f: failed, trying again in 15 minutes"
+	fi
+done
+exit 0

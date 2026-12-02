@@ -31,6 +31,19 @@ class Plan:
     test_boot: bool = False              # flash and boot the kernel, leave userdata alone
     kernel_only: bool = False            # new kernel and modules for the installed system
     distro_family: str = ""              # overrides distro.family (kernel-only: read from the tablet)
+    gaming: bool = False                 # FEX-Emu + Steam, set up on the tablet once it has network
+
+
+def features(plan: Plan) -> list[str]:
+    """Optional parts the installed system sets up itself (s7buntu-features.service)."""
+    return ["gaming"] if plan.gaming else []
+
+
+def send_features(inst: "Installer", feats: list[str], r: "Reporter") -> None:
+    """Hand the installer the optional features; /init --finalize adds them to the system."""
+    if feats:
+        inst.put_file("features", ("\n".join(feats) + "\n").encode())
+        r.log("optional features: " + ", ".join(feats) + " (set up on the tablet once it is online)")
 
 
 class Reporter:
@@ -293,7 +306,7 @@ def test_boot(r: Reporter, inst: Installer | None = None) -> dict:
 
 
 def install_root(root: diskimage.RootImage, pkg: KernelPackage, r: Reporter,
-                 inst: Installer | None = None) -> None:
+                 inst: Installer | None = None, feats: list[str] | None = None) -> None:
     inst = inst or Installer()
     r.stage("connect", "Waiting for the tablet's installer over USB")
     hello = inst.wait(timeout=600, cancelled=r.cancelled)
@@ -313,6 +326,7 @@ def install_root(root: diskimage.RootImage, pkg: KernelPackage, r: Reporter,
     if member:
         r.stage("verify", "Adding the tablet's kernel modules")
         inst.put_file("modules.tar.xz", pkg.read(member))
+        send_features(inst, feats or [], r)
         inst.finalize()
         r.log(f"kernel modules for {pkg.manifest.get('kernel_release')} installed")
     r.stage("reboot", "Starting the new system")
@@ -367,6 +381,7 @@ def kernel_only_update(plan: Plan, pkg: KernelPackage, r: Reporter,
         raise PipelineError("The kernel package has no modules")
     r.stage("install", f"Adding the kernel modules to the installed {family} system")
     inst.put_file("modules.tar.xz", pkg.read(member))
+    send_features(inst, features(plan), r)
     inst.finalize()
     r.log(f"kernel modules for {pkg.manifest.get('kernel_release')} installed")
     images = build_boot_images(replace(plan, test_boot=False, distro_family=family), pkg, r)

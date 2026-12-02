@@ -1,0 +1,23 @@
+# S7-buntu "gaming" feature, Ubuntu part (sourced by feature-gaming).
+# FEX-Emu from its PPA (ppa:fex-emu/fex), built per Arm architecture
+# level: the Snapdragon 865's Cortex-A77/A55 are ARMv8.2. feature-gaming
+# downloads FEX's Ubuntu 24.04 x86-64 root filesystem (the newest it offers).
+ROOTFS_DISTRO=ubuntu
+ROOTFS_VERSION=24.04
+
+install_fex() {
+	f=" $(sed -n 's/^Features[[:space:]]*: //p' /proc/cpuinfo | head -n 1) "
+	has() { case "$f" in *" $1 "*) return 0 ;; esac; return 1; }
+	if has flagm && has ilrcpc && has uscat; then v=8.4
+	elif has atomics && has asimdhp && has dcpop; then v=8.2
+	else v=8.0
+	fi
+	export DEBIAN_FRONTEND=noninteractive
+	add-apt-repository -y ppa:fex-emu/fex
+	apt-get update
+	apt-get install -y "fex-emu-armv$v"
+}
+
+install_steam_launcher() {
+	DEBIAN_FRONTEND=noninteractive apt-get install -y "$1"
+}

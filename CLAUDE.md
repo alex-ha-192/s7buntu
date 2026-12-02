@@ -75,7 +75,7 @@ Open: brightness sometimes stops above the minimum (report section
 ## Build and test
 
 ```sh
-python3 -m pytest -q tests                          # 66 tests (7 skipped without qemu)
+python3 -m pytest -q tests                          # 75 tests (7 skipped without qemu)
 devices/gts7-mainline/build.sh build/kernel          # kernel package; incremental after the first build
 packaging/build-appimage.sh                          # build/S7-buntu-0.1.0-x86_64.AppImage
 ./build/S7-buntu-0.1.0-x86_64.AppImage install --test-boot --kernel-package build/kernel/s7buntu-kernel-mainline.tar.xz
@@ -167,6 +167,10 @@ github.com/miraclestars/android_kernel_samsung_sm8250
 - pstore console logs only reach the console level; `quiet` hides info messages.
   systemd-pstore replaces console-ramoops-0 every boot; a drop-in keeps copies
   in /var/lib/s7buntu/pstore (shown in the report).
+- Optional "gaming" (`--gaming`, GUI checkbox on the system page): the app hands the installer a
+  `features` file, `/init --finalize` merges it into `/var/lib/s7buntu/features`, and
+  `s7buntu-features.timer` sets up FEX-Emu, an x86-64 RootFS and Steam once online
+  (`feature-gaming` + `feature-gaming-distro` per distro, `fex-fetch`). Not yet tested on hardware.
 - The SteamOS port for the same SM-T870 (github.com/Iamtianyuyang/steamos-tabs7,
   docs in Chinese, **no licence file**: reimplement from its notes, credit it,
   don't copy code) has native display, brightness and s2idle working.

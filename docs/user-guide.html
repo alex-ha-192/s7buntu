@@ -94,6 +94,7 @@ footer { margin-top: 60px; color: var(--muted); font-size: 14px; border-top: 1px
   <a href="#update">Update the kernel</a>
   <a href="#testboot">Test boot</a>
   <a href="#install">Full install</a>
+  <a href="#gaming">Gaming (Steam)</a>
   <a href="#display">Display fallback</a>
   <div class="group">When things go wrong</div>
   <a href="#buttons">Buttons &amp; modes</a>
@@ -222,6 +223,16 @@ python3 tools/s7-report.py      <span class="c"># optional: hardware report whil
 <p>The app downloads the official image (and checks its SHA-256), flashes the boot partitions, streams the
    system to the tablet over USB, checks what was written, and restarts. GNOME's first-run setup then creates your user.
    A fresh install includes every fix in the overlay, so there is nothing to set up by hand afterwards.</p>
+
+<h2 id="gaming">Gaming: Steam and FEX-Emu <small>(optional)</small></h2>
+<p>Add <code>--gaming</code> to a full install, or tick <b>Gaming</b> on the app's system page. The tablet then sets up
+   <a href="https://github.com/FEX-Emu/FEX">FEX-Emu</a> (runs x86 and x86-64 Linux programs), an x86-64 file tree
+   and Steam by itself once it is on Wi-Fi. It checks every 15 minutes, and the download is about 2 GB. Steam then
+   starts from the app grid as usual. To add it to a system that's already installed, use a kernel update:</p>
+<div class="cmd"><pre>./build/S7-buntu-0.1.0-x86_64.AppImage install --kernel-only --gaming --device gts7lwifi \
+    --kernel-package build/kernel/s7buntu-kernel-mainline.tar.xz</pre></div>
+<p>The <a href="#report">report</a> shows the progress in its <code>gaming</code> section. Games run through emulation
+   on a Snapdragon 865, so older and lighter games work best.</p>
 
 <h2 id="display">Display fallback</h2>
 <p>The default is the <b>native display driver</b>, which gives brightness control, screen off and GPU drawing.
