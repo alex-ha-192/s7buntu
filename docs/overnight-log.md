@@ -196,3 +196,9 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
   that codec, silently. Patch 9014 drops the link in the framebuffer variant. The mic codec
   (VA macro) module was never loaded; audio-up loads it now.
 - 08:16 Update restarted with all of the above; waits for Download Mode (buttons, see Needs me).
+- 08:50 **S Pen cause found:** Samsung's tree for board revision 2 and later powers the digitizer
+  from PM8150 LDO13 (`wacom,regulator_avdd = "pm8150_l13"` in kona-sec-gts7lwifi-r02.dtsi);
+  only the r00/r01 prototypes used the GPIO 26 switch we had. On the S7+, LDO13 feeds the
+  touchscreen, which this board doesn't have, so it stayed off. Patch 9015. Package rebuilt;
+  the waiting update restarted with it (still needs Download Mode, see Needs me).
+

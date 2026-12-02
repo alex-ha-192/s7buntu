@@ -1,0 +1,49 @@
+From 19a21e6bc303df840288d50089c907a5da94c811 Mon Sep 17 00:00:00 2001
+From: s7buntu <s7buntu@localhost>
+Date: Wed, 2 Dec 2026 08:43:53 +0000
+Subject: [PATCH] arm64: dts: qcom: gts7lwifi: S Pen powered from PM8150 LDO13
+
+Samsung's tree for board revision 2 and later sets the digitizer supply to
+pm8150_l13 (kona-sec-gts7lwifi-r02.dtsi); only the r00/r01 prototypes used
+the GPIO 26 switch. With the GPIO switch the W9021 answered at neither
+0x56 nor its boot loader address 0x09 (-ENXIO). On the Tab S7+ LDO13 feeds
+the touchscreen, which the 11-inch board doesn't have, so it stayed off.
+Drop the GPIO switch so GPIO 26 is left alone.
+---
+ .../boot/dts/qcom/sm8250-samsung-gts7lwifi.dts      | 13 +++++++++----
+ 1 file changed, 9 insertions(+), 4 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7lwifi.dts b/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7lwifi.dts
+index 981e26a98..18d59a606 100644
+--- a/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7lwifi.dts
++++ b/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7lwifi.dts
+@@ -60,10 +60,14 @@ &battery {
+ 	charge-full-design-microamp-hours = <8000000>;
+ };
+ 
+-/* S Pen supply: GPIO 26 on the 11" board (GPIO 93 drives the LCD buck) */
+-&vdd_spen {
+-	gpio = <&tlmm 26 GPIO_ACTIVE_HIGH>;
+-};
++/*
++ * S Pen supply: PM8150 LDO13 (3.3 V) from board revision 2 on
++ * (kona-sec-gts7lwifi-r02.dtsi: wacom,regulator_avdd = "pm8150_l13"; only the
++ * r00/r01 prototypes used a GPIO 26 switch). On the Tab S7+ LDO13 feeds the
++ * touchscreen, which this board doesn't have, so nothing else turns it on.
++ * The S7+'s GPIO switch is dropped so its GPIO is left alone.
++ */
++/delete-node/ &vdd_spen;
+ 
+ /* ---- display: keep the firmware scanout ---- */
+ 
+@@ -172,6 +176,7 @@ / {
+  */
+ &i2c17 {
+ 	pen@56 {
++		vdd-supply = <&vreg_l13a_3p3>;
+ 		touchscreen-x-mm = <237>;
+ 		touchscreen-y-mm = <148>;
+ 		touchscreen-inverted-x;
+-- 
+2.56.1
+
