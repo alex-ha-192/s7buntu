@@ -85,7 +85,7 @@ aarch64 libc headers, bc, bison, flex, openssl, cpio, xz, python3).
 CI (`.github/workflows/kernel.yml`) publishes the `kernel-latest` release the
 app downloads by default; a cold CI build takes ~2.5 h.
 
-## Status on the owner's SM-T870 (Fedora 45), updated 2026-12-02 17:50
+## Status on the owner's SM-T870 (Fedora 45), updated 2026-12-02 17:35
 
 Keep this table current: update it whenever an item changes, so the next
 session starts from the truth. Details and timeline: `docs/overnight-log.md`.
@@ -97,7 +97,7 @@ session starts from the truth. Details and timeline: `docs/overnight-log.md`.
 | 3 | Bluetooth | ✅ hci0 up with efs address | scan test |
 | 4 | Sound | ✅ Speakers as loud as expected (owner): fsync errata 9027 + PipeWire 16-bit (S24_LE was 48 dB low). Mic responds but quiet: VA_DEC0 gain raised from +16 to +24 dB (108). | Owner: check mic level; if still quiet, raise further or use the TX macro (Samsung's path). Check L/R in landscape (Samsung: FL@43 FR@42 RL@41 RR@40; S7+ port: FL@40). |
 | 5 | Display / GPU / brightness | Framebuffer (simpledrm) only. Native display **failed twice** (10:46, and 16:25 watched, after the vendor review fixes 9021/9022): colour lines. Refused by the app, no override. Idle CPU fixed (9017). | Find a real cause first (e.g. read back DSI/PHY/PLL registers in the framebuffer kernel vs. the bootloader's setup, dump the vendor's DSC/burst/command-mode settings), offline. No further panel test without the owner's explicit agreement. |
-| 6 | Suspend / shutdown | Suspend disabled. Owner: power key restarted the tablet (GNOME 'interactive' powers off at once on the lock/login screen; with USB power that's a restart). Power key now does nothing. GNOME power-off works but restarts on USB power. | Owner wants power key → suspend: needs a watched s2idle test. Check whether the bootloader passes androidboot.mode=charger after power-off on USB (report: boot-mode) and stay off in that case. |
+| 6 | Suspend / shutdown | **Parked by the owner (2026-12-02 17:35), off again** (power key does nothing). Found: (1) s2idle restarted the SoC in the noirq phase when genpd powered off simpledrm's domains -> 9028 keeps them on; (2) SLPI sensor_process crashes ~10-20 s into suspend (frpc_dsp) and its crash IRQ wakes the tablet -> sleep hook stops the SLPI around suspend; (3) with both, it dimmed and went straight back to the login screen (not yet analysed: journal of that boot). Deep CPU idle is off during suspend (hook) as in the SteamOS port. Debug logging (loglevel 8 to pstore, kept in /var/lib/s7buntu/pstore) stays in the hook. GNOME power-off restarts on USB power. | Later: read the 17:31 boot's journal (login screen after suspend), re-enable deep idle once stable, screen off needs native display. |
 | 7 | Cameras | Pictures; front upright; rear 0° (9025). Owner: red shows as blue. Sensor Bayer orders are self-consistent (s5k-tab checked against references on the S7+, s5k3m5 crop starts even), so suspect the software ISP / RGB format naming to the app. | Ask owner: all cameras or rear only, which app. |
 | 8 | CPU name | ✅ shown in Settings → About (owner) | - |
 | 9 | S Pen | Digitizer answers (LDO13 supply, 9015) | Owner doesn't have the pen now |
@@ -160,4 +160,12 @@ github.com/miraclestars/android_kernel_samsung_sm8250
   DMIC1, sub mic DMIC3, speakers on PRI_TDM_RX_0.
 - GNOME's power-button-action 'interactive' powers off immediately on the lock
   and login screens.
+- The installed system has no shell: only the read-only diagnostics socket
+  (REPORT, JOURNAL, JOURNAL-PREV, REBOOT download). Experiments ship as builds.
+- pstore console logs only reach the console level; `quiet` hides info messages.
+  systemd-pstore replaces console-ramoops-0 every boot; a drop-in keeps copies
+  in /var/lib/s7buntu/pstore (shown in the report).
+- The SteamOS port for the same SM-T870 (github.com/Iamtianyuyang/steamos-tabs7,
+  docs in Chinese, **no licence file**: reimplement from its notes, credit it,
+  don't copy code) has native display, brightness and s2idle working.
 

@@ -319,4 +319,12 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
   kernel flashed back at 16:27, simpledrm running at 16:28. App override removed.
 - 16:30 Owner: display back to normal; speakers as loud as expected; mic changes level but is
   quiet. Mic gain +16 -> +24 dB (VA_DEC0 108).
+- 16:35-17:35 Suspend tests with the owner watching. First s2idle: restarted after "suspend entry",
+  nothing in pstore (quiet). pm_test devices passed; real s2idle (deep idle off) didn't wake; pm_test
+  platform restarted. pstore (loglevel 8, copies kept): ends in noirq right after genpd powered off
+  simpledrm's domains -> 9028 keeps them on. Then every suspend woke after 10-20 s: SLPI sensor_process
+  crash (frpc_dsp), its crash IRQ = wakeup (pm_wakeup_irq 157). Hook now stops the SLPI around suspend.
+  Last try: dims, then straight back to the login screen. **Owner parked suspend**; off again.
+- Found github.com/Iamtianyuyang/steamos-tabs7 (SteamOS on the same SM-T870, mainline 6.18): native
+  display with a full picture, brightness, s2idle. No licence file: reimplement from its notes only.
 

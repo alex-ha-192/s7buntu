@@ -29,12 +29,14 @@ natural-scroll=false
 button-layout='appmenu:minimize,close'
 
 [org.gnome.settings-daemon.plugins.power]
-# Suspend is under test (the first try never woke): the power key suspends,
-# idle never does. ('interactive' would power off at once on the lock and login
-# screens, and with USB power that is a restart.)
+# Suspend is off for now (systemd refuses it, see
+# /etc/systemd/sleep.conf.d/50-s7buntu-no-suspend.conf): never sleep on idle,
+# and the power key does nothing. ('interactive' powers off at once on the lock
+# and login screens, and with USB power that is a restart. The goal is power key
+# -> suspend once suspend works.)
 sleep-inactive-battery-type='nothing'
 sleep-inactive-ac-type='nothing'
-power-button-action='suspend'
+power-button-action='nothing'
 idle-dim=true
 
 [org.gnome.desktop.session]
