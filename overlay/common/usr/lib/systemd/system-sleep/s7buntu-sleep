@@ -5,7 +5,8 @@
 #  - Wi-Fi: with a device behind it the PCIe controller keeps its clocks (and
 #    the CXO) on through suspend. Removing the root port lets it power down;
 #    a rescan after wake brings Wi-Fi back and NetworkManager reconnects.
-#  - Sensors: the DSP streams wake the CPU many times a second.
+#  - Sensors: the DSP streams wake the CPU many times a second, and the DSP
+#    itself crashes during suspend; it is shut down until resume.
 #  - Bluetooth: the UART storms after resume unless the chip is powered down
 #    first; it is unblocked again only if it was on before.
 SENSORS="s7buntu-sensord-accel s7buntu-sensord-light s7buntu-sensord-motion@gyro s7buntu-sensord-motion@mag s7buntu-sensord-motion@compass"
@@ -27,15 +28,7 @@ pre/*)
 	for st in /sys/devices/system/cpu/cpu*/cpuidle/state[1-9]/disable; do
 		[ "$(cat $st)" = 0 ] && echo $st && echo 1 > $st
 	done > $STATE/idle
-	# The first suspend after each boot is a pm_test "platform" run: every
-	# suspend phase up to the s2idle loop, then it wakes by itself after 5 s
-	# ("devices" passed on 2026-12-02; real s2idle didn't wake).
-	if [ ! -e /run/s7buntu-suspend-tested ]; then
-		touch /run/s7buntu-suspend-tested
-		echo platform > /sys/power/pm_test 2>/dev/null
-	else
-		echo none > /sys/power/pm_test 2>/dev/null
-	fi
+	echo none > /sys/power/pm_test 2>/dev/null
 	if rfkill list bluetooth 2>/dev/null | grep -q "Soft blocked: no"; then
 		touch $STATE/bt
 		rfkill block bluetooth
@@ -44,6 +37,15 @@ pre/*)
 		systemctl -q is-active "$s" && echo "$s"
 	done > $STATE/sensors
 	[ -s $STATE/sensors ] && systemctl stop $(cat $STATE/sensors)
+	# The sensor DSP's firmware calls back into Linux (fastrpc) and, with
+	# nobody answering during suspend, crashes after 10-20 s; its crash
+	# interrupt then wakes the tablet (2026-12-02). Shut the DSP down for
+	# the suspend; when it is back, udev starts the sensor services again.
+	for r in /sys/class/remoteproc/remoteproc*; do
+		[ "$(cat $r/name 2>/dev/null)" = slpi ] && [ "$(cat $r/state)" = running ] || continue
+		systemctl stop s7buntu-sensord-fs
+		echo stop > $r/state && echo $r > $STATE/slpi
+	done
 	if [ -e /sys/bus/pci/devices/0000:00:00.0/remove ]; then
 		echo 1 > /sys/bus/pci/devices/0000:00:00.0/remove && touch $STATE/pci
 	fi
@@ -54,9 +56,10 @@ post/*)
 	echo none > /sys/power/pm_test 2>/dev/null
 	[ -s $STATE/loglevel ] && cat $STATE/loglevel > /proc/sys/kernel/printk
 	[ -e $STATE/pci ] && echo 1 > /sys/bus/pci/rescan
+	[ -s $STATE/slpi ] && echo start > $(cat $STATE/slpi)/state
 	[ -s $STATE/sensors ] && systemctl start --no-block $(cat $STATE/sensors)
 	[ -e $STATE/bt ] && rfkill unblock bluetooth
-	rm -f $STATE/pci $STATE/sensors $STATE/bt $STATE/idle $STATE/loglevel
+	rm -f $STATE/pci $STATE/sensors $STATE/bt $STATE/idle $STATE/loglevel $STATE/slpi
 	;;
 esac
 exit 0
