@@ -35,14 +35,26 @@
   user services (PipeWire/GNOME Camera) and DMA-heap access for the logged-in user.
 
 ### Left to do, and why
-- Everything in the overnight list; in progress.
+All of these need the tablet, which has been stuck in fastboot since 01:32 (see "Needs me"):
+- Verify Download Mode over USB (`s7buntu reboot-download`), then kernel-only update to Fedora.
+- Wi-Fi, Bluetooth, sound (left/right, all four speakers), GPU firmware: fixes are in, unconfirmed.
+- Native display test boot (brightness, Adreno instead of llvmpipe, CPU load).
+- Shutdown hang: 9006 forces the restart after 20 s and logs the device that hangs; then fix it.
+- S Pen: `i2cdetect -y 17`, FWE level, longer power-up; the driver now reports 0x09 (boot loader).
+- Sensors and cameras: shipped, unconfirmed; check the accelerometer matrix on the 11".
+- s2idle suspend: only after the native display (screen off) works.
+- Docs (CLAUDE.md, bring-up.md) once results are in.
 
 ### Needs me (exact actions, in order)
 - **The tablet is stuck in a fastboot screen since 01:32** (USB shows `18d1:d00d Google Android`,
   serial R52R70AZS4T; it doesn't answer fastboot commands). Nothing was written to it.
-  To recover: hold **Power + Volume Down** for ~10 s until it restarts. BOOT still holds the
-  installer kernel from last night, so it comes back to the S7-buntu installer
-  (telnet 172.16.42.1). If I got it back myself overnight, this line is gone.
+  Best way out, with the USB cable plugged into the PC:
+  1. Hold **Power + Volume Down** until the screen goes black (~10 s).
+  2. Straight away hold **Volume Up + Volume Down** until the blue warning screen appears.
+  3. Press **Volume Up** once: Download Mode.
+  From there I can test-boot the new kernel, which can restart into Download Mode by itself,
+  so no more buttons after that. (If you only do step 1, it boots the old installer kernel
+  that is in BOOT now, which can't reach Download Mode without the buttons.)
 
 ---
 
