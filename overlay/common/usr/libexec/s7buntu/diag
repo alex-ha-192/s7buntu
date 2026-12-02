@@ -106,6 +106,13 @@ report() {
 	s i2c; ls -l /sys/bus/i2c/devices
 	s modules; lsmod
 	s pstore; ls -l /sys/fs/pstore /var/lib/systemd/pstore 2>&1
+	s suspend; cat /sys/power/mem_sleep /sys/power/state 2>&1
+	echo "wakeup irq: $(cat /sys/power/pm_wakeup_irq 2>&1)"
+	cat /sys/kernel/debug/suspend_stats 2>&1 | head -n 20
+	awk 'NR==1 || $3 > 0' /sys/kernel/debug/wakeup_sources 2>/dev/null | cut -c1-120 | head -n 30
+	journalctl -b 0 -k --no-pager -o short-monotonic | grep -E "PM: |s2idle|Freezing|Restarting tasks|wakeup|pwrkey" | tail -n 60
+	s pstore-last; for f in $(ls -t /sys/fs/pstore/* /var/lib/systemd/pstore/*/* 2>/dev/null | head -n 3); do
+		echo "--- $f"; tail -n 80 "$f"; done
 	s deferred; mountpoint /sys/kernel/debug || mount -t debugfs debugfs /sys/kernel/debug 2>&1; cat /sys/kernel/debug/devices_deferred
 	s display-votes; grep -iE "mdp|9c000000|framebuffer|ebi" /sys/kernel/debug/interconnect/interconnect_summary 2>&1 | head -n 20; grep -iE -A3 "^mmcx|framebuffer" /sys/kernel/debug/pm_genpd/pm_genpd_summary 2>&1 | head -n 20; journalctl -b -k --no-pager -o cat | grep -iE "simpledrm|simple-framebuffer" | head -n 10
 	s asoc; cat /sys/kernel/debug/asoc/components 2>&1; cat /sys/kernel/debug/asoc/dais 2>&1 | head -n 80

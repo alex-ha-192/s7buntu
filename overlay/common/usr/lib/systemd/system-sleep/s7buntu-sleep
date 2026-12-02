@@ -1,7 +1,7 @@
 #!/bin/sh
 # S7-buntu: deeper sleep. From gts7xl-sleep and gts7xl-bluetooth of the
 # Galaxy Tab S7+ mainline project (https://github.com/JeyKul/gts7xl-mainline,
-# MIT License). Runs only when the system suspends (off by default for now).
+# MIT License). Runs only when the system suspends.
 #  - Wi-Fi: with a device behind it the PCIe controller keeps its clocks (and
 #    the CXO) on through suspend. Removing the root port lets it power down;
 #    a rescan after wake brings Wi-Fi back and NetworkManager reconnects.
@@ -13,6 +13,11 @@ STATE=/run/s7buntu-sleep
 case "$1/$2" in
 pre/*)
 	mkdir -p $STATE
+	# Log every device's suspend/resume, also while the console would be
+	# suspended, into the RAM log that survives a forced restart (pstore)
+	echo 1 > /sys/power/pm_print_times 2>/dev/null
+	echo 1 > /sys/power/pm_debug_messages 2>/dev/null
+	echo N > /sys/module/printk/parameters/console_suspend 2>/dev/null
 	if rfkill list bluetooth 2>/dev/null | grep -q "Soft blocked: no"; then
 		touch $STATE/bt
 		rfkill block bluetooth
