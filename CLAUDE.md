@@ -85,7 +85,7 @@ aarch64 libc headers, bc, bison, flex, openssl, cpio, xz, python3).
 CI (`.github/workflows/kernel.yml`) publishes the `kernel-latest` release the
 app downloads by default; a cold CI build takes ~2.5 h.
 
-## Status on the owner's SM-T870 (Fedora 45), updated 2026-12-02 15:30
+## Status on the owner's SM-T870 (Fedora 45), updated 2026-12-02 15:45
 
 Keep this table current: update it whenever an item changes, so the next
 session starts from the truth. Details and timeline: `docs/overnight-log.md`.
@@ -95,7 +95,7 @@ session starts from the truth. Details and timeline: `docs/overnight-log.md`.
 | 1 | GNOME login | ✅ confirmed (fix: overlay made / and /etc root-owned) | - |
 | 2 | Wi-Fi | ✅ scans, own MAC from efs | - |
 | 3 | Bluetooth | ✅ hci0 up with efs address | scan test |
-| 4 | Sound | Card + amps + firmware + calibration OK. UCM HiFi was dropped because the **mic PCM (hw:S7,1) fails hw_params EINVAL**; mic taken out of UCM (ef6d683): **"Speakers" sink now exists and is the default** (wpctl, 14:50); owner to confirm sound. | Confirm speakers, L/R in landscape. Debug mic capture (MultiMedia2 / VA macro / VA_CODEC_DMA_TX_0 hw_params), then put the Mic device back in `ucm2/Samsung/gts7/HiFi.conf`. |
+| 4 | Sound | Card + amps + firmware + calibration OK. **Speakers and Microphone are PipeWire's defaults** (gdm session, 2026-12-02 15:45). Mic fixed by 9023 (VA macro channel count went to -4 → hw_params EINVAL); report's 1 s capture: peak 12525. | Owner: confirm sound out, L/R in landscape, mic level in GNOME Settings. |
 | 5 | Display / GPU / brightness | Framebuffer (simpledrm) only. Native display **disabled** (see above). Owner wants native display. Review against Samsung done (`docs/native-display-review.md`): panel commands, mode, rate, reset, PLL match; C-PHY timings + drive tuning differed (fixed 9021), 60 ms LP-11 wait added (9022). simpledrm votes interconnect + MMCX (9018/9019). Idle CPU fixed (9017). | **Owner's go-ahead** for a short watched native test (plan in the review doc); the app's refusal is lifted only for that run. Brightness follows. |
 | 6 | Suspend / shutdown | Suspend disabled; S7+ sleep hooks ported (inert); screen off worked on native only | Shutdown-hang culprit (9006 logs it); s2idle needs screen off |
 | 7 | Cameras | ✅ picture in Snapshot (owner); rotation +90 for all sensors (9020) to confirm | Confirm rear/front orientation |
@@ -149,4 +149,7 @@ github.com/miraclestars/android_kernel_samsung_sm8250
   rotations from the S7+ need a quarter turn.
 - On the PC's USB port the charger input flaps online/offline about once a
   second; never report every CHGIN interrupt (9017).
+- The lpass VA macro's mixer switch changed its channel count on every write,
+  even with no change; it went negative and broke capture (9023). The TX, RX
+  and WSA macros have the same pattern, but nothing here uses them.
 

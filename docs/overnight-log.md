@@ -82,8 +82,9 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
 - Docs (CLAUDE.md, bring-up.md) once results are in.
 
 ### Needs me (exact actions, in order)
-- **Speakers:** play something; the "Speakers" output is now there and default. Tell me
-  if you hear it and whether left/right are right in landscape.
+- **Sound:** play something; "Speakers" is the default output. Tell me if you hear it and
+  whether left/right are right in landscape. "Microphone" is back too: check its level moves
+  in Settings → Sound.
 - **Camera:** check the rear and front picture are upright now (patch 9020).
 - **Native display:** I compared our driver with Samsung's (docs/native-display-review.md) and
   fixed three differences (PHY timings, PHY drive tuning, start-up wait). It needs a short test
@@ -293,3 +294,8 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
 - 15:30 Native display reviewed offline against Samsung's driver: commands, mode, link rate,
   reset, PLL identical; C-PHY timings and drive tuning differed (9021), 60 ms LP-11 wait
   missing (9022). Native display still refused by the app; test waits for the owner.
+- 15:45 **Microphone fixed.** Kernel log: "invalid tx num -4" on VA_CODEC_DMA_TX_0. The VA
+  macro counted every mixer write, even unchanged ones, so repeated "off" writes took the count
+  negative. Patch 9023 derives it from the mask. Report's 1 s capture from hw:S7,1: peak 12525.
+  Mic back in UCM; PipeWire now has Speakers and Microphone as defaults.
+
