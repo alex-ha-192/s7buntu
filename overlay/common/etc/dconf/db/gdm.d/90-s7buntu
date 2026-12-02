@@ -1,0 +1,5 @@
+# S7-buntu: the login screen ignores the accelerometer and uses the panel's
+# natural orientation (landscape). With the tablet lying flat it picked
+# portrait (owner, 2026-12-02). User sessions keep auto-rotate.
+[org/gnome/settings-daemon/peripherals/touchscreen]
+orientation-lock=true

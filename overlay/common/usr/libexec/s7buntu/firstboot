@@ -59,6 +59,10 @@ copy_firmware || echo "firmware copy failed"
 if [ /usr/share/glib-2.0/schemas -nt $STATE/schemas ] 2>/dev/null || [ ! -e $STATE/schemas ]; then
 	glib-compile-schemas /usr/share/glib-2.0/schemas && touch $STATE/schemas
 fi
+# Login screen settings (/etc/dconf/db/gdm.d)
+if [ /etc/dconf/db/gdm.d/90-s7buntu -nt $STATE/dconf ] 2>/dev/null || [ ! -e $STATE/dconf ]; then
+	dconf update && touch $STATE/dconf
+fi
 
 # Distribution-specific steps
 [ -x /usr/libexec/s7buntu/firstboot-distro ] && /usr/libexec/s7buntu/firstboot-distro
