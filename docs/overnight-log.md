@@ -86,6 +86,8 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
   whether left/right are right in landscape. "Microphone" is back too: check its level moves
   in Settings → Sound.
 - **Camera:** check the rear and front picture are upright now (patch 9020).
+- **Shutdown:** reboots have worked every time today (about ten automatic restarts). To test a
+  real power-off: unplug USB, then GNOME → Power Off; tell me if it switches off or hangs.
 - **Native display:** I compared our driver with Samsung's (docs/native-display-review.md) and
   fixed three differences (PHY timings, PHY drive tuning, start-up wait). It needs a short test
   with you watching the screen. Say if and when you're ready; nothing runs without you.
