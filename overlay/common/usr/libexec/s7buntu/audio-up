@@ -6,7 +6,7 @@
 # applies; the amps are kept awake by 70-s7buntu-audio.rules.
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
 for m in qcom_glink_smem qrtr-smd qcom_pd_mapper qcom_q6v5_pas snd-soc-cs35l41-i2c apr \
-	 q6asm-dai q6afe-dai q6routing q6afe-clocks; do
+	 q6asm-dai q6afe-dai q6routing q6afe-clocks snd-soc-lpass-va-macro; do
 	modprobe $m || echo "audio-up: modprobe $m failed"
 done
 # The ADSP must have booted and registered its services before the card probes

@@ -1,0 +1,67 @@
+From f86b582effeb2c6208c2308b14057188314e68aa Mon Sep 17 00:00:00 2001
+From: s7buntu <s7buntu@localhost>
+Date: Wed, 2 Dec 2026 08:14:31 +0000
+Subject: [PATCH] arm64: dts: qcom: gts7lwifi: no DisplayPort audio link
+ without MDSS
+
+The framebuffer-only variant keeps MDSS disabled, so the DisplayPort
+controller never registers its audio codec and the sm8250 sound card
+stays deferred forever, without an error: no sound card at all. Drop the
+link there; the native-display variant, which enables MDSS, adds it back.
+---
+ ...m8250-samsung-gts7lwifi-native-display.dts | 19 +++++++++++++++++++
+ .../dts/qcom/sm8250-samsung-gts7lwifi.dts     |  8 ++++++++
+ 2 files changed, 27 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7lwifi-native-display.dts b/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7lwifi-native-display.dts
+index 512f99ebc..bfbb1e3dc 100644
+--- a/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7lwifi-native-display.dts
++++ b/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7lwifi-native-display.dts
+@@ -24,6 +24,25 @@ &mdss {
+ 	status = "okay";
+ };
+ 
++/* DisplayPort audio over USB-C; removed in the framebuffer-only variant */
++&sound {
++	dp-dai-link {
++		link-name = "DisplayPort Playback";
++
++		cpu {
++			sound-dai = <&q6afedai DISPLAY_PORT_RX>;
++		};
++
++		platform {
++			sound-dai = <&q6routing>;
++		};
++
++		codec {
++			sound-dai = <&mdss_dp>;
++		};
++	};
++};
++
+ /* MDSS owns the display clocks now; simpledrm hands over when it binds */
+ &dispcc {
+ 	/delete-property/ protected-clocks;
+diff --git a/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7lwifi.dts b/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7lwifi.dts
+index 0c3fecd07..981e26a98 100644
+--- a/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7lwifi.dts
++++ b/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7lwifi.dts
+@@ -149,6 +149,14 @@ touchscreen@1 {
+ /* The ALSA card name; UCM finds its profile by it (conf.d/sm8250/Galaxy Tab S7.conf) */
+ &sound {
+ 	model = "Galaxy Tab S7";
++
++	/*
++	 * MDSS (and with it the DisplayPort controller) is off while the
++	 * bootloader framebuffer is used: a link to mdss_dp would keep the
++	 * whole card waiting for a codec that never registers. The
++	 * native-display variant puts it back.
++	 */
++	/delete-node/ dp-dai-link;
+ };
+ 
+ /* Shown as the processor in /proc/cpuinfo ("model name") and desktop About pages */
+-- 
+2.56.1
+
