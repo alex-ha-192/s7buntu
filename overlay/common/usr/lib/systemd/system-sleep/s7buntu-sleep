@@ -24,11 +24,12 @@ pre/*)
 	for st in /sys/devices/system/cpu/cpu*/cpuidle/state[1-9]/disable; do
 		[ "$(cat $st)" = 0 ] && echo $st && echo 1 > $st
 	done > $STATE/idle
-	# The first suspend after each boot is a pm_test "devices" run: drivers
-	# suspend and resume and the system wakes by itself after 5 s.
+	# The first suspend after each boot is a pm_test "platform" run: every
+	# suspend phase up to the s2idle loop, then it wakes by itself after 5 s
+	# ("devices" passed on 2026-12-02; real s2idle didn't wake).
 	if [ ! -e /run/s7buntu-suspend-tested ]; then
 		touch /run/s7buntu-suspend-tested
-		echo devices > /sys/power/pm_test 2>/dev/null
+		echo platform > /sys/power/pm_test 2>/dev/null
 	else
 		echo none > /sys/power/pm_test 2>/dev/null
 	fi
