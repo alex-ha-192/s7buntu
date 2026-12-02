@@ -50,8 +50,17 @@ report() {
 	amixer -c 0 contents 2>&1 | grep -A2 -E "PRIMARY_TDM_RX_0 Audio Mixer MultiMedia1|VA_DEC0 Volume|FL PCM Source" | head -n 12
 	s amp-state; mount | grep -q debugfs || mount -t debugfs none /sys/kernel/debug 2>/dev/null
 	for a in FL FR RL RR; do for c in CAL_STATUS CAL_SET_STATUS CAL_R CAL_CHECKSUM RTLOG_STATE RTLOG_FRAMECOUNTER; do printf '%s %s: ' $a $c; amixer -c S7 cget name="$a DSP1 Protection cd $c" 2>&1 | sed -n 's/^ *: values=//p'; done; done
-	sleep 1; for a in FL FR RL RR; do printf '%s RTLOG_FRAMECOUNTER after 1 s: ' $a; amixer -c S7 cget name="$a DSP1 Protection cd RTLOG_FRAMECOUNTER" 2>&1 | sed -n 's/^ *: values=//p'; done
-	for d in /sys/kernel/debug/regmap/11-004*; do echo "--- $d (PWR_CTRL1 2014, IRQ1_STATUS1..4 10010-1001c, MBOX_2 13004, CCM_CORE_CTRL 2bc1000)"; timeout 15 grep -m8 -E '^0*(2014|10010|10014|10018|1001c|13004|2bc1000):' "$d/registers" 2>&1; done
+	# Play 4 s of silence through the default output (no sound, but the whole
+	# path powers up), and sample the amps in the middle of it
+	w=/run/s7buntu-silence.wav; python3 -c 'import wave,sys; f=wave.open(sys.argv[1],"wb"); f.setnchannels(2); f.setsampwidth(2); f.setframerate(48000); f.writeframes(bytes(4*48000*4)); f.close()' $w
+	u=$(loginctl list-users --no-legend 2>/dev/null | awk '{print ($1 >= 1000 && $1 < 60000 ? 0 : 1), $1, $2}' | sort -n | head -n 1 | cut -d' ' -f2-)
+	if [ -n "$u" ]; then set -- $u; echo "playing silence as $2"; runuser -u "$2" -- env XDG_RUNTIME_DIR=/run/user/$1 timeout 8 pw-play "$w" & pp=$!; sleep 2
+		for a in FL FR RL RR; do printf '%s during playback: frames ' $a; amixer -c S7 cget name="$a DSP1 Protection cd RTLOG_FRAMECOUNTER" 2>&1 | sed -n 's/^ *: values=//p'; done
+		sleep 1; for a in FL FR RL RR; do printf '%s 1 s later: frames ' $a; amixer -c S7 cget name="$a DSP1 Protection cd RTLOG_FRAMECOUNTER" 2>&1 | sed -n 's/^ *: values=//p'; done
+		for d in /sys/kernel/debug/regmap/11-004*; do echo "--- $d during playback"; timeout 15 grep -m8 -E '^0*(2014|10010|10014|10018|1001c|13004|2bc1000):' "$d/registers" 2>&1; done
+		wait $pp; echo "pw-play exit $?"; journalctl -k -n 30 --no-pager 2>/dev/null | grep -iE "cs35l41|mailbox|DSP1|ASoC|q6afe" | tail -n 16
+	fi; rm -f $w
+	for d in /sys/kernel/debug/regmap/11-004*; do echo "--- $d idle"; timeout 15 grep -m8 -E '^0*(2014|10010|10014|10018|1001c|13004|2bc1000):' "$d/registers" 2>&1; done
 	s boot-mode; tr '\0' '\n' < /proc/device-tree/chosen/bootargs 2>/dev/null | tr ' ' '\n' | grep -E '^androidboot\.(mode|bootreason|boot_recovery|debug_level|warranty_bit|verifiedbootstate)=|lpm|charger' | sort -u
 	s cpu-name; grep -m1 -i '^model name' /proc/cpuinfo; lscpu 2>/dev/null | grep -iE '^(model name|vendor id)'
 	s vendor-audio-paths; ls /var/lib/s7buntu/vendor-audio 2>&1; f=/var/lib/s7buntu/vendor-audio/mixer_paths.xml; [ -e "$f" ] && awk '/<path name="(main-mic|sub-mic|speaker-dmic-endfire|audio-record|speaker|deep-buffer-playback|deep-buffer-playback speaker|low-latency-playback|dmic1|dmic3)"/{on=1} on{print} on&&/<\/path>/{on=0}' "$f" | grep -v '^\s*$' | head -n 150
