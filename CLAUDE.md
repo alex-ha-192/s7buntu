@@ -47,6 +47,18 @@ from the app must get everything without manual steps. Status per item lives in
 12. Correct clock (RTC), video decode (venus), keyboard cover.
 13. The app's default kernel (`kernel-latest` release) is current; docs updated.
 
+## Native display: disabled after it marked the panel (2026-12-02)
+
+The `--native-display` device tree (MDSS + `panel-novatek-nt36523`
+`samsung,gts7l-csot-nt36523`, patches 9003/9004/9016) ran on the owner's
+SM-T870 from 10:46 to 12:56. The panel showed rows of colour wherever the
+desktop drew, and afterwards marks stayed visible even on the bootloader's own
+warning screen (likely LCD image retention). The app now refuses the option.
+Do not drive this panel from Linux again without the owner's explicit go-ahead,
+a reviewed init/timing comparison against the vendor driver
+(`NT36523_PPA957DB1` in Samsung's techpack), and a short test with the screen
+watched, never a long unattended run. Brightness depends on this.
+
 ## Rules
 
 - Ask the owner before every flash and before anything that writes to the

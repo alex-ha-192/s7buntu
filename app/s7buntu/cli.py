@@ -105,7 +105,7 @@ def main(argv=None):
         sp.add_argument("--cmdline", help="extra kernel command line options")
         sp.add_argument("--workdir")
         sp.add_argument("--native-display", action="store_true",
-                        help="experimental: drive the panel with the kernel's NT36523 driver")
+                        help="disabled: corrupted the picture on a real tablet (refused)")
 
     b = sub.add_parser("boot-images", help="build boot, dtbo and vbmeta images (and an Odin AP tar)")
     common(b)

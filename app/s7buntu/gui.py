@@ -431,8 +431,11 @@ class SettingsDialog(QDialog):
         row.addWidget(browse)
         form.addRow("Kernel package file:", row)
         self.native = QCheckBox("Experimental: drive the screen with the NT36523 panel driver\n"
-                                "(GPU-accelerated, brightness control; untested)")
-        self.native.setChecked(settings.value("native_display", False, type=bool))
+                                "(disabled: corrupted the picture on a real tablet)")
+        # Disabled after it corrupted the picture on a real tablet (2026-12-02)
+        self.native.setChecked(False)
+        self.native.setEnabled(False)
+        self.native.setToolTip("Disabled: corrupted the picture on a real tablet")
         form.addRow("Display:", self.native)
         self.test_boot = QCheckBox("Test boot only: flash the kernel and check it answers over USB,\n"
                                    "without erasing or installing anything")

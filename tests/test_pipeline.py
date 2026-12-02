@@ -90,19 +90,20 @@ def test_boot_images(tmp_path):
     assert imgs["DTBO"].read_bytes().count(0) == imgs["DTBO"].stat().st_size
 
 
-def test_native_display_and_test_boot(tmp_path):
+def test_native_display_is_refused_test_boot_works(tmp_path):
+    # The native display corrupted the picture on a real SM-T870 (2026-12-02)
     cat = catalog.load()
     pkg_path, kernel, _ = _kernel_package(tmp_path)
     pkg = pipeline.open_kernel_package(pkg_path)
     plan = pipeline.Plan(cat.devices["gts7lwifi"], cat.kernels["mainline"],
                          cat.distros["ubuntu-26.04"], kernel_package=pkg_path,
                          workdir=tmp_path / "work", display="native-display", test_boot=True)
-    b = bootimg.BootImage.unpack(pipeline.build_boot_images(plan, pkg, R())["BOOT"].read_bytes())
-    assert b.kernel == kernel + pkg.read("dtbs/gts7lwifi-native-display.dtb")
-    assert "s7.install" in b.cmdline.split()
-    plan.device = cat.devices["gts7l"]          # the test package has no LTE variant
-    with pytest.raises(pipeline.PipelineError, match="native-display"):
+    with pytest.raises(pipeline.PipelineError, match="disabled"):
         pipeline.build_boot_images(plan, pkg, R())
+    plan.display = "framebuffer"
+    b = bootimg.BootImage.unpack(pipeline.build_boot_images(plan, pkg, R())["BOOT"].read_bytes())
+    assert b.kernel == kernel + pkg.read("dtbs/gts7lwifi.dtb")
+    assert "s7.install" in b.cmdline.split()
 
 
 def test_corrupt_kernel_package_is_refused(tmp_path):

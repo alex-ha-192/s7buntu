@@ -86,6 +86,13 @@ def build_boot_images(plan: Plan, pkg: KernelPackage, r: Reporter) -> dict[str, 
     """BOOT, DTBO and VBMETA images for this device and distro."""
     r.stage("boot", "Building the boot image")
     dtb_member = pkg.manifest["devices"].get(plan.device.id)
+    if plan.display == "native-display":
+        # 2026-12-02 on an SM-T870: the panel showed corruption with it, and
+        # afterwards marks stayed visible even on the bootloader's screen.
+        # Blocked until the panel driver is understood.
+        raise PipelineError("The native display driver is disabled: on a real tablet it "
+                            "corrupted the picture and left marks on the panel. "
+                            "The framebuffer display is used instead.")
     if plan.display != "framebuffer":
         dtb_member = pkg.manifest.get("variants", {}).get(plan.device.id, {}).get(plan.display)
         if not dtb_member:
