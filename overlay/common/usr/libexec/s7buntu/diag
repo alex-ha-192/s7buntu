@@ -120,8 +120,6 @@ report() {
 		echo "--- boot $b: $(journalctl -b $b --no-pager -o short-iso -n 1 -q 2>/dev/null | cut -c1-25)"
 		journalctl -b $b -k --no-pager -o short-monotonic -q 2>/dev/null | grep -E -A28 "Oops|BUG:|WARNING:|Unable to handle|Kernel panic|hung_task|soft lockup|rcu.*stall" | head -n 90
 	done
-	s pstore-summary; for f in $(ls -dt /var/lib/s7buntu/pstore/*/console-ramoops* 2>/dev/null); do
-		echo "--- $f"; grep -aE "PM: (suspend|resume|late|noirq|early)|suspend (entry|exit)|Oops|Kernel panic|Unable to handle|ESD|Restarting system|reboot:|s2idle" "$f" | grep -av "calling\|returned" | tail -n 12; done
 	s pstore-dmesg; for f in $(ls -t /var/lib/systemd/pstore/dmesg-* /var/lib/s7buntu/pstore/*/dmesg-* 2>/dev/null | head -n 3); do
 		echo "--- $f"
 		python3 -c 'import sys, zlib
