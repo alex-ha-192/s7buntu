@@ -1,4 +1,4 @@
-From 553d020291006711f10b380fc5dd729ed8d8abea Mon Sep 17 00:00:00 2001
+From f71f9a55023724e1ea7cd2a629b40b9644c2fa4c Mon Sep 17 00:00:00 2001
 From: s7buntu <s7buntu@localhost>
 Date: Wed, 2 Dec 2026 01:47:16 +0000
 Subject: [PATCH] arm64: cpuinfo: show the SoC name from the device tree as

@@ -1,4 +1,4 @@
-From 7ae2fc985805b8c1a5d538af8fe6156735d9ded2 Mon Sep 17 00:00:00 2001
+From f0432df32bd2bc560fc300c0ea366cf31d9753da Mon Sep 17 00:00:00 2001
 From: s7buntu <s7buntu@localhost>
 Date: Wed, 2 Dec 2026 01:44:19 +0000
 Subject: [PATCH] arm64: dts: qcom: gts7lwifi: name the sound card Galaxy Tab

@@ -1,4 +1,4 @@
-From aa53aa61febd1e891e094a4dabd366f39d4ef567 Mon Sep 17 00:00:00 2001
+From 26249bea8adb9372c65187740fb1916fbe00c2d6 Mon Sep 17 00:00:00 2001
 From: s7buntu <s7buntu@localhost>
 Date: Wed, 2 Dec 2026 01:53:08 +0000
 Subject: [PATCH] of: fdt: also keep plymouth.* boot options with CMDLINE_FORCE

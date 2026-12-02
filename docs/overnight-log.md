@@ -7,7 +7,8 @@
 
 ### Done but not yet confirmed on the tablet
 - Kernel: compressed firmware (.xz/.zst) loading, which Fedora's GPU, Wi-Fi and Bluetooth
-  firmware needs; reboot watchdog (9006); Samsung "download" reboot mode (9007); sound card
+  firmware needs; reboot watchdog (9006); Samsung "download" reboot mode (9007, PON 0x15 as
+  in Samsung's SM8250 source); sound card
   named "Galaxy Tab S7" (9008); "Qualcomm Snapdragon 865+" as the CPU model (9009).
 - Fix for firstboot never running on Fedora (preset file + /init links units every boot).
 - USB network + read-only diagnostics on the installed system (`s7buntu report`).
@@ -72,9 +73,10 @@
   killed fastboot mid-transfer; after that the bootloader stopped accepting any USB OUT data
   (fastboot getvar/reboot time out; USB reset and a raw usbfs drain didn't help).
   Lesson: on this tablet "bootloader" = fastboot. Samsung's Download Mode is a separate
-  "download" reason that our device tree doesn't define. Samsung kernels use PON reason
-  0x21 (PON_RESTART_REASON_DOWNLOAD) and IMEM restart reason 0x12345671, from memory of
-  Samsung's sources, to be verified on the tablet.
+  "download" reason that our device tree didn't define. (Corrected at 02:30 from Samsung's
+  SM8250 source, `sec_debug.c`: "download" = PON reason **0x15**, IMEM left at "reboot"
+  0x77665501. My first guess from memory, PON 0x21 / IMEM 0x12345671, was from older
+  Samsung kernels; it never reached the tablet.)
 - Side finding: this ABL fastboot would allow `fastboot boot` (RAM boot, nothing written) for
   test kernels. Not used: your rules allow flashing only through the app. Your call whether
   the app should learn it.
@@ -119,4 +121,6 @@
   would have published an older kernel. Cancelled the superseded ones and added a concurrency
   group (newest push wins).
 - 02:20 Cameras (see summary).
+- 02:30 Checked the Download Mode values against Samsung's SM8250 source (LineageOS mirror of
+  Samsung's kernel): "download" is PON 0x15, not 0x21; fixed 9007 before it reached the tablet.
 

@@ -1,4 +1,4 @@
-From df8b51b72d0c241cdf3f82be742d2a64d151e65b Mon Sep 17 00:00:00 2001
+From c4a4ecf38d593d99a3b59d6bc36aa8d10e98a277 Mon Sep 17 00:00:00 2001
 From: s7buntu <s7buntu@localhost>
 Date: Wed, 2 Dec 2026 01:55:07 +0000
 Subject: [PATCH] drm/panel: nt36523: never black at the lowest brightness on
