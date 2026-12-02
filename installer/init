@@ -231,6 +231,13 @@ KREL=$(uname -r)
 
 # Device overlay: tablet tuning, first-boot services. Re-applied when it changes.
 if [ "$(cat $S/overlay 2>/dev/null)" != "$VERSION $DISTRO" ]; then
+	# cp -a also sets owner and mode of existing directories (/, /etc, ...):
+	# everything must be root's and not writable by others. Kernels built
+	# before this left them owned by the build user (uid 1000), which made
+	# systemd-tmpfiles refuse /tmp/.X11-unix and GNOME fail at login; this
+	# copy repairs that too.
+	chown -R 0:0 /s7/overlay
+	chmod -R go-w /s7/overlay
 	cp -a /s7/overlay/common/. /mnt/r/
 	[ -n "$DISTRO" ] && [ -d "/s7/overlay/$DISTRO" ] && cp -a "/s7/overlay/$DISTRO/." /mnt/r/
 	echo "$VERSION $DISTRO" > $S/overlay

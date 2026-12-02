@@ -99,7 +99,7 @@ nod /dev/kmsg 0644 0 0 c 1 11
 EOF
 ./linux/scripts/config --file out/.config \
 	--set-str INITRAMFS_SOURCE "$I $WORK/initramfs.list" \
-	--set-val INITRAMFS_ROOT_UID 0 --set-val INITRAMFS_ROOT_GID 0 \
+	--set-val INITRAMFS_ROOT_UID "$(id -u)" --set-val INITRAMFS_ROOT_GID "$(id -g)" \
 	--enable INITRAMFS_COMPRESSION_XZ
 $K olddefconfig
 $K -j"$JOBS" Image

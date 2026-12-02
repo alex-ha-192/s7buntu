@@ -53,7 +53,12 @@ report() {
 	s i2c; ls -l /sys/bus/i2c/devices
 	s modules; lsmod
 	s pstore; ls -l /sys/fs/pstore /var/lib/systemd/pstore 2>&1
-	s deferred; cat /sys/kernel/debug/devices_deferred 2>/dev/null
+	s deferred; mountpoint /sys/kernel/debug || mount -t debugfs debugfs /sys/kernel/debug 2>&1; cat /sys/kernel/debug/devices_deferred
+	s asoc; cat /sys/kernel/debug/asoc/components 2>&1; cat /sys/kernel/debug/asoc/dais 2>&1 | head -n 80
+	for d in /sys/bus/platform/devices/sound /sys/bus/i2c/devices/11-004*; do
+		echo "--- $d driver=$(basename "$(readlink $d/driver)" 2>/dev/null) waiting=$(cat $d/waiting_for_supplier 2>/dev/null)"
+		for l in $d/supplier:*; do [ -e "$l" ] && echo "  $(basename $l) $(cat $l/status 2>/dev/null)"; done
+	done
 	s kernel-log; journalctl -b -k --no-pager -o short-monotonic
 	s warnings; journalctl -b -p warning --no-pager -o short-monotonic | tail -n 600
 }
