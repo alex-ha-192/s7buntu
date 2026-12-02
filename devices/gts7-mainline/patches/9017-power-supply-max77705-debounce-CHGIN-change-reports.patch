@@ -1,0 +1,99 @@
+From 2baf980e09c6ea1393ce281ec8e50b68a65e6c7f Mon Sep 17 00:00:00 2001
+From: s7buntu <s7buntu@localhost>
+Date: Wed, 2 Dec 2026 11:13:41 +0000
+Subject: [PATCH] power: supply: max77705: debounce CHGIN change reports
+
+With a weak input such as a PC's USB port, CHGIN interrupts several
+times a second as the input voltage sags under load, and the online
+state itself flips about once a second. Each power_supply_changed() is a
+uevent after which udev and UPower read every property back over I2C:
+on the Galaxy Tab S7 that was about 40% of a CPU core and ~2000 I2C
+controller interrupts a second while idle.
+
+The interrupt now schedules a check 2 s later (further interrupts fold
+into it). The check reports a changed online state, and anything else at
+most every 10 seconds.
+---
+ drivers/power/supply/max77705_charger.c | 26 ++++++++++++++++++++++---
+ include/linux/power/max77705_charger.h  |  5 ++++-
+ 2 files changed, 27 insertions(+), 4 deletions(-)
+
+diff --git a/drivers/power/supply/max77705_charger.c b/drivers/power/supply/max77705_charger.c
+index 973a774a8..51ce617ea 100644
+--- a/drivers/power/supply/max77705_charger.c
++++ b/drivers/power/supply/max77705_charger.c
+@@ -78,7 +78,8 @@ static irqreturn_t max77705_chgin_irq(int irq, void *irq_drv_data)
+ {
+ 	struct max77705_charger_data *chg = irq_drv_data;
+ 
+-	queue_work(chg->wqueue, &chg->chgin_work);
++	/* Coalesced: a pending check is not pushed back (see the work) */
++	queue_delayed_work(chg->wqueue, &chg->chgin_work, 2 * HZ);
+ 
+ 	return IRQ_HANDLED;
+ }
+@@ -563,8 +564,27 @@ static const struct power_supply_desc max77705_charger_psy_desc = {
+ static void max77705_chgin_isr_work(struct work_struct *work)
+ {
+ 	struct max77705_charger_data *chg =
+-		container_of(work, struct max77705_charger_data, chgin_work);
++		container_of(to_delayed_work(work), struct max77705_charger_data, chgin_work);
++	int online;
+ 
++	/*
++	 * A weak input (a PC's USB port) makes CHGIN interrupt several times a
++	 * second as its voltage sags under load. Every power_supply_changed()
++	 * is a uevent that makes udev and UPower read all properties back over
++	 * I2C: about 40% of a core and 2000 I2C interrupts a second on the
++	 * Galaxy Tab S7, where the online state itself flipped about once a
++	 * second. The interrupt schedules this check 2 s later (bursts fold
++	 * into one); it reports a changed online state, and anything else at
++	 * most every 10 seconds.
++	 */
++	if (max77705_get_online(chg->regmap, &online) < 0)
++		online = -1;
++	if (online == chg->last_online &&
++	    time_before(jiffies, chg->last_changed + 10 * HZ))
++		return;
++
++	chg->last_online = online;
++	chg->last_changed = jiffies;
+ 	power_supply_changed(chg->psy_chg);
+ }
+ 
+@@ -734,7 +754,7 @@ static int max77705_charger_probe(struct i2c_client *i2c)
+ 	if (!chg->wqueue)
+ 		return -ENOMEM;
+ 
+-	ret = devm_work_autocancel(dev, &chg->chgin_work, max77705_chgin_isr_work);
++	ret = devm_delayed_work_autocancel(dev, &chg->chgin_work, max77705_chgin_isr_work);
+ 	if (ret)
+ 		return dev_err_probe(dev, ret, "failed to initialize interrupt work\n");
+ 
+diff --git a/include/linux/power/max77705_charger.h b/include/linux/power/max77705_charger.h
+index b3950ce06..4a72828f7 100644
+--- a/include/linux/power/max77705_charger.h
++++ b/include/linux/power/max77705_charger.h
+@@ -10,6 +10,7 @@
+ #define __MAX77705_CHARGER_H __FILE__
+ 
+ #include <linux/regmap.h>
++#include <linux/workqueue.h>
+ 
+ /* MAX77705_CHG_REG_CHG_INT */
+ #define MAX77705_BYP_I		(0)
+@@ -186,8 +187,10 @@ struct max77705_charger_data {
+ 	struct regmap_field	*rfield[MAX77705_N_REGMAP_FIELDS];
+ 	struct power_supply_battery_info *bat_info;
+ 	struct workqueue_struct *wqueue;
+-	struct work_struct	chgin_work;
++	struct delayed_work	chgin_work;
+ 	struct power_supply	*psy_chg;
++	int			last_online;
++	unsigned long		last_changed;
+ };
+ 
+ #endif /* __MAX77705_CHARGER_H */
+-- 
+2.56.1
+
