@@ -33,7 +33,7 @@ tablet plugged in over USB.
 ## Build and test
 
 ```sh
-python3 -m pytest -q tests                          # 32 tests
+python3 -m pytest -q tests                          # 44 tests (7 skipped without qemu)
 devices/gts7-mainline/build.sh build/kernel          # kernel package; incremental after the first build
 packaging/build-appimage.sh                          # build/S7-buntu-0.1.0-x86_64.AppImage
 ./build/S7-buntu-0.1.0-x86_64.AppImage install --test-boot --kernel-package build/kernel/s7buntu-kernel-mainline.tar.xz
@@ -74,22 +74,37 @@ addresses), `etc/modprobe.d/adsp.conf`, `etc/modules-load.d/bluetooth.conf`,
 Our firstboot (`overlay/common/usr/libexec/s7buntu/firstboot`) only copies
 adsp/cdsp/slpi/venus/zap.
 
-## Planned next work (not started yet)
+## Done on 2026-12-02 overnight (see docs/overnight-log.md for what is confirmed)
 
-1. Kernel-only update in the app: flash BOOT with `s7.install`, wait for the
-   installer, `put_file("modules.tar.xz")`, `finalize()`, reboot; no rootfs
-   write. The overlay is re-applied on the next boot because the initramfs
-   version changes. This is how fixes should reach the installed system.
-2. Port the S7+ hardware bring-up into `overlay/common/` (hw service, audio-up
-   adapted to PipeWire, firstboot additions, BT address, modules-load/blacklists).
-3. A way to get logs out of the installed system: e.g. a USB NCM gadget +
-   read-only report on a systemd socket (172.16.42.1), or boot into test-boot
-   mode, mount userdata from the telnet shell and copy `/var/log/journal`.
-4. Test the native display (test boot with `--native-display` first: if the
-   screen goes dark, USB still answers).
-5. Disable suspend for now; real suspend later.
+- App/CLI: `s7buntu reboot-download` (installer s7tool `REBOOT download`, or the
+  installed system's diagnostics socket), `install --kernel-only` (GUI: Settings),
+  `report`, PIT cache per serial. Download Mode is entered over USB when possible.
+- Installed system: USB NCM link at 172.16.42.1 with a read-only diagnostics
+  socket on 7072 (`overlay/common/usr/libexec/s7buntu/diag`; HELLO, REPORT,
+  JOURNAL, JOURNAL-PREV, `REBOOT download`). No shell on purpose.
+- Fedora: `systemctl preset-all` disabled our units; fixed with a preset file,
+  and /init links overlay units by WantedBy= on every boot. /var is a separate
+  btrfs subvolume; /init mounts it.
+- Kernel patches 9006 (reboot watchdog, logs the hung device), 9007 (download
+  reboot mode), 9008 (sound card name), 9009 (cpuinfo model name), 9010 (S Pen
+  range/geometry), 9011 (plymouth.* through CMDLINE_FORCE), 9012 (lowest
+  brightness never black); config: compressed firmware loading (Fedora's .xz).
+- S7+ bring-up ported: `device-data` (amp firmware, calibration, BT/Wi-Fi
+  addresses, sensor files; all read-only from stock partitions), audio-up + UCM
+  + WirePlumber, BT address service, sensord (auto-rotate, auto-brightness),
+  camera tuning, GPU udev rules (native display only), suspend disabled.
+- Still to do: everything above needs confirming on hardware; native display
+  test; shutdown hang culprit (9006 logs it); S Pen -ENXIO; s2idle.
 
 ## Gotchas learned on hardware
+
+- `reboot bootloader` starts **Qualcomm fastboot** (USB 18d1:d00d), not Download
+  Mode. Download Mode is the `download` reason: PON 0x15 (Samsung sec_debug.c).
+  Don't pipe `fastboot getvar all` into `head`: killing it mid-transfer left the
+  bootloader deaf until a forced restart. s7tool refuses `REBOOT bootloader`.
+- The PC firewall (ufw) blocks inbound connections: for bulk copies run `nc -l`
+  on the tablet and connect from the PC. `tools/s7-sh.py` runs commands on the
+  installer shell.
 
 - Base defconfig has `CONFIG_CMDLINE_FORCE=y`. Patch 9005 lets only these
   boot-image options through: `androidboot.serialno=`, `s7.*`, `loglevel=`,
