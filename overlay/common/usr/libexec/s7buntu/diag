@@ -56,6 +56,15 @@ report() {
 		wpctl status 2>&1 | head -n 80
 	s input; cat /proc/bus/input/devices
 	s iio; for d in /sys/bus/iio/devices/iio:device*; do echo "$d $(cat $d/name)"; done
+	s camera; for t in cam qcam gst-launch-1.0 libcamerify; do echo "$t: $(command -v $t)"; done
+	if command -v cam >/dev/null; then
+		cam -l 2>&1 | tail -n 8
+		# Frames go nowhere (no --file): only shows that capture works
+		for c in 1 2 3; do echo "--- camera $c"; timeout 25 cam -c $c --capture=5 2>&1 | grep -vE "^\[.*(WARN|INFO|DEBUG)" | tail -n 8; done
+	elif command -v gst-launch-1.0 >/dev/null && gst-inspect-1.0 libcamerasrc >/dev/null 2>&1; then
+		echo "--- gstreamer libcamerasrc (first camera)"
+		timeout 25 gst-launch-1.0 -q libcamerasrc num-buffers=5 ! fakesink 2>&1 | grep -vE "^\[.*(WARN|INFO|DEBUG)" | tail -n 8; echo "exit $?"
+	fi
 	s video; for v in /sys/class/video4linux/*; do echo "$v $(cat $v/name)"; done
 	s i2c; ls -l /sys/bus/i2c/devices
 	s modules; lsmod
