@@ -64,16 +64,16 @@ report() {
 		for c in 1 2 3; do echo "--- camera $c"; timeout 25 cam -c $c --capture=5 2>&1 | grep -vE "^\[.*(WARN|INFO|DEBUG)" | tail -n 8; done
 	elif command -v gst-launch-1.0 >/dev/null && gst-inspect-1.0 libcamerasrc >/dev/null 2>&1; then
 		echo "--- gstreamer libcamerasrc (first camera)"
-		timeout 25 gst-launch-1.0 -q libcamerasrc num-buffers=5 ! fakesink 2>&1 | grep -vE "^\[.*(WARN|INFO|DEBUG)" | tail -n 8; echo "exit $?"
+		timeout 25 gst-launch-1.0 -q libcamerasrc num-buffers=5 ! fakesink 2>&1 | grep -vE "^\[.*(WARN|INFO|DEBUG)" | tail -n 8; echo "exit ${PIPESTATUS[0]}"
 	fi
 	s video-codec; gst-inspect-1.0 2>/dev/null | grep -iE "v4l2.*(dec|enc)" | head -n 12
 	for e in v4l2h264enc v4l2h264dec; do gst-inspect-1.0 $e >/dev/null 2>&1 && echo "$e: yes" || echo "$e: no"; done
 	if gst-inspect-1.0 v4l2h264enc >/dev/null 2>&1 && gst-inspect-1.0 v4l2h264dec >/dev/null 2>&1; then
 		# 30 test frames through the hardware encoder and decoder, nothing saved
 		timeout 40 gst-launch-1.0 -q videotestsrc num-buffers=30 ! video/x-raw,format=NV12,width=1280,height=720,framerate=30/1 \
-			! v4l2h264enc ! h264parse ! v4l2h264dec ! fakesink 2>&1 | tail -n 8; echo "round trip exit $?"
+			! v4l2h264enc ! h264parse ! v4l2h264dec ! fakesink 2>&1 | tail -n 8; echo "round trip exit ${PIPESTATUS[0]}"
 	elif gst-inspect-1.0 v4l2h264dec >/dev/null 2>&1; then
-		timeout 40 gst-launch-1.0 -q videotestsrc num-buffers=30 ! x264enc ! h264parse ! v4l2h264dec ! fakesink 2>&1 | tail -n 8; echo "decode exit $?"
+		timeout 40 gst-launch-1.0 -q videotestsrc num-buffers=30 ! x264enc ! h264parse ! v4l2h264dec ! fakesink 2>&1 | tail -n 8; echo "decode exit ${PIPESTATUS[0]}"
 	fi
 	journalctl -b -k --no-pager -o cat | grep -iE "iris|venus|video-codec" | tail -n 10
 	s video; for v in /sys/class/video4linux/*; do echo "$v $(cat $v/name)"; done
