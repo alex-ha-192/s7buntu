@@ -336,4 +336,9 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
   brightness fighting the slider (gone with it off; now off by default). Sometimes stops above the
   minimum (report now shows the backlight values). **Owner: make native display the app default**;
   `--framebuffer` is the fallback.
+- 18:05 Tablet froze on the home screen (owner; restart fixed it). pstore: kernel oops in the
+  scheduler, task_h_load NULL dereference from gdbus (eventfd_write -> try_to_wake_up), IRQs off.
+  Not reproduced yet; first crash like it. New with the native display: GNOME renders on the
+  Adreno GPU. Report now lists oopses/warnings of the last five boots and decodes pstore dumps.
+- 18:13 Kernel-only update with the app's new default (native display, no flags): OK.
 
