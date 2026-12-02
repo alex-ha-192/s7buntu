@@ -1,0 +1,36 @@
+#!/bin/sh
+# S7-buntu: deeper sleep. From gts7xl-sleep and gts7xl-bluetooth of the
+# Galaxy Tab S7+ mainline project (https://github.com/JeyKul/gts7xl-mainline,
+# MIT License). Runs only when the system suspends (off by default for now).
+#  - Wi-Fi: with a device behind it the PCIe controller keeps its clocks (and
+#    the CXO) on through suspend. Removing the root port lets it power down;
+#    a rescan after wake brings Wi-Fi back and NetworkManager reconnects.
+#  - Sensors: the DSP streams wake the CPU many times a second.
+#  - Bluetooth: the UART storms after resume unless the chip is powered down
+#    first; it is unblocked again only if it was on before.
+SENSORS="s7buntu-sensord-accel s7buntu-sensord-light s7buntu-sensord-motion@gyro s7buntu-sensord-motion@mag s7buntu-sensord-motion@compass"
+STATE=/run/s7buntu-sleep
+case "$1/$2" in
+pre/*)
+	mkdir -p $STATE
+	if rfkill list bluetooth 2>/dev/null | grep -q "Soft blocked: no"; then
+		touch $STATE/bt
+		rfkill block bluetooth
+	fi
+	for s in $SENSORS; do
+		systemctl -q is-active "$s" && echo "$s"
+	done > $STATE/sensors
+	[ -s $STATE/sensors ] && systemctl stop $(cat $STATE/sensors)
+	if [ -e /sys/bus/pci/devices/0000:00:00.0/remove ]; then
+		echo 1 > /sys/bus/pci/devices/0000:00:00.0/remove && touch $STATE/pci
+	fi
+	[ -e $STATE/bt ] && sleep 1
+	;;
+post/*)
+	[ -e $STATE/pci ] && echo 1 > /sys/bus/pci/rescan
+	[ -s $STATE/sensors ] && systemctl start --no-block $(cat $STATE/sensors)
+	[ -e $STATE/bt ] && rfkill unblock bluetooth
+	rm -f $STATE/pci $STATE/sensors $STATE/bt
+	;;
+esac
+exit 0
