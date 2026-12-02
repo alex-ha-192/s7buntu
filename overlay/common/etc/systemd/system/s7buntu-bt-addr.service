@@ -1,0 +1,14 @@
+[Unit]
+Description=S7-buntu: give Bluetooth the tablet's own address
+After=bluetooth.service s7buntu-firstboot.service
+Requires=bluetooth.service
+ConditionPathExists=/etc/s7buntu/bt_addr
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# hci0 appears once hci_uart has loaded the controller firmware
+ExecStart=/bin/sh -c 'for i in $(seq 1 30); do [ -e /sys/class/bluetooth/hci0 ] && break; sleep 1; done; btmgmt --index 0 power off; btmgmt --index 0 public-addr "$(cat /etc/s7buntu/bt_addr)"; btmgmt --index 0 power on'
+
+[Install]
+WantedBy=bluetooth.target

@@ -29,11 +29,12 @@ natural-scroll=false
 button-layout='appmenu:minimize,close'
 
 [org.gnome.settings-daemon.plugins.power]
-# Battery device: dim, then sleep; plugged in it stays awake
-sleep-inactive-battery-timeout=900
-sleep-inactive-battery-type='suspend'
+# Suspend does not wake up yet on this tablet (systemd refuses it, see
+# /etc/systemd/sleep.conf.d/50-s7buntu-no-suspend.conf): never sleep on idle,
+# and the power key offers the power-off/restart dialog
+sleep-inactive-battery-type='nothing'
 sleep-inactive-ac-type='nothing'
-power-button-action='suspend'
+power-button-action='interactive'
 idle-dim=true
 
 [org.gnome.desktop.session]

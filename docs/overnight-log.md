@@ -6,7 +6,15 @@
 - Installer/test-boot shell answers over USB (ping, telnet, s7tool).
 
 ### Done but not yet confirmed on the tablet
-- (none yet)
+- Kernel: compressed firmware (.xz/.zst) loading, which Fedora's GPU, Wi-Fi and Bluetooth
+  firmware needs; reboot watchdog (9006); Samsung "download" reboot mode (9007); sound card
+  named "Galaxy Tab S7" (9008); "Qualcomm Snapdragon 865+" as the CPU model (9009).
+- Fix for firstboot never running on Fedora (preset file + /init links units every boot).
+- USB network + read-only diagnostics on the installed system (`s7buntu report`).
+- App: `s7buntu reboot-download`, `install --kernel-only` (GUI: Settings), PIT cache.
+- Audio bring-up port (ordered DSP/card start, UCM profile, PipeWire/WirePlumber config),
+  speaker firmware + calibration + BT/Wi-Fi address from the stock partitions (`device-data`).
+- Suspend switched off (systemd, logind, GNOME defaults) until it works.
 
 ### Left to do, and why
 - Everything in the overnight list; in progress.
@@ -53,3 +61,28 @@
 - Side finding: this ABL fastboot would allow `fastboot boot` (RAM boot, nothing written) for
   test kernels. Not used: your rules allow flashing only through the app. Your call whether
   the app should learn it.
+
+- 01:40-02:00 While the tablet is stuck: ported the S7+ bring-up (see summary), wrote
+  patches 9008 (card name) and 9009 (cpuinfo model name, from a `cpu-model-name` DT
+  property; GNOME's About page reads `model name` via libgtop). Suspend disabled.
+  Baseline from the Fedora journals (boot 0 = the reboot-to-bootloader boot, boot -1 = the
+  suspend that never woke):
+  - **Firmware:** every load of a compressed file failed (`a650_sqe.fw` x102, ath11k
+    `amss.bin`, `qca/htbtfw20.tlv`); adsp/cdsp/slpi/venus missing because firstboot never ran.
+  - **Units:** s7buntu-firstboot missing from multi-user.target.wants (Fedora preset-all).
+    Failed: systemd-repart, zram (no zram module), grub-boot-success (harmless),
+    org.gnome.Shell@user (timeout), gsd-power (timeout).
+  - **Graphics:** gnome-shell on simpledrm (card1); Turnip "could not get GPU ID" because the
+    GPU never loaded its sqe firmware, so llvmpipe.
+  - **Wi-Fi:** ath11k_pci probed over PCIe/MHI and stopped only at `amss.bin` (-ENOENT).
+  - **Bluetooth:** hci_uart probed; stopped at `qca/htbtfw20.tlv` (-ENOENT).
+  - **Audio:** sound card deferred (`MultiMedia1: error getting cpu dai name`), ADSP not running.
+  - **S Pen:** `samsung-w90xx 17-0056: digitizer not responding` (-ENXIO).
+  - **UFS:** WriteBooster attribute queries fail (`idn 31 ... err -22`) every few seconds;
+    noisy, harmless so far.
+  - **Suspend (boot -1):** power key -> gsd-media-keys -> s2idle at 525 s; journal ends there.
+  - **Shutdown hang (boot 0):** journal ends normally; pstore shows systemd-shutdown reached
+    `Rebooting with argument 'bootloader'` and the kernel stopped after
+    `sd 0:0:0:0: [sda] Synchronizing SCSI cache`, i.e. in device_shutdown(). Patch 9006
+    forces the restart after 20 s and logs the stuck device.
+  - The ramoops text has random bit flips (ECC off); readable enough.

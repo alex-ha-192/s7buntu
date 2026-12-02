@@ -1,0 +1,216 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# Ported from gts7xl-firstboot of the Galaxy Tab S7+ mainline project,
+# https://github.com/JeyKul/gts7xl-mainline, Copyright (c) 2026 JeyKul (MIT License).
+"""Copy this tablet's own speaker firmware, calibration and radio addresses
+from its stock partitions.
+
+Nothing is downloaded or redistributed: every file comes from the device it
+runs on. The stock partitions are only ever mounted read-only (ext4 with
+"noload", so not even the journal is replayed; super's vendor image through a
+read-only loop device).
+
+    device-data [--dest DIR] [--etc DIR] [--nm DIR] [step ...]
+
+Steps: amp-firmware, calibration, bt-address, wifi-address (default: all).
+A step whose output already exists is skipped. Exit status 1 if a step failed.
+"""
+import argparse
+import os
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+
+PL = "/dev/disk/by-partlabel/"
+# Amp I2C address -> suffix of its calibration files in sec_efs:/cirrus.
+# The Tab S7 and S7+ both have four CS35L41 amps on i2c-11.
+AMPS = {"0040": "_r", "0041": "", "0042": "_br", "0043": "_b"}
+
+
+def run(*a):
+    return subprocess.run(a, check=True, capture_output=True, text=True).stdout
+
+
+class Ro:
+    """Mount a block device read-only for the length of a with block."""
+
+    def __init__(self, dev, fs=None, opts="ro"):
+        self.dev, self.fs, self.opts = dev, fs, opts
+
+    def __enter__(self):
+        self.d = tempfile.mkdtemp(prefix="s7buntu-")
+        run("mount", "-o", self.opts, *(["-t", self.fs] if self.fs else []), self.dev, self.d)
+        return self.d
+
+    def __exit__(self, *exc):
+        run("umount", self.d)
+        os.rmdir(self.d)
+
+
+def super_extents(name, path=PL + "super"):
+    """Sector extents (count, start sector) of a logical partition, from the
+    Android LP metadata in super."""
+    with open(path, "rb") as f:
+        f.seek(4096)
+        g = f.read(4096)
+        if g[:4] != b"gDla":
+            raise RuntimeError("super has no LP geometry")
+        meta_max, slots = struct.unpack_from("<II", g, 40)
+        for off in [4096 * 3 + i * meta_max for i in range(slots)]:
+            f.seek(off)
+            h = f.read(256)
+            if h[:4] != b"0PLA":
+                continue
+            hsize, = struct.unpack_from("<I", h, 8)
+            tsize, = struct.unpack_from("<I", h, 44)
+            f.seek(off)
+            h = f.read(hsize)
+            t = f.read(tsize)
+            po, pn, pe = struct.unpack_from("<III", h, 80)
+            eo, en, ee = struct.unpack_from("<III", h, 92)
+            for i in range(pn):
+                e = t[po + i * pe:po + (i + 1) * pe]
+                n = e[:36].split(b"\0")[0].decode()
+                if n in (name, name + "_a"):
+                    _, first, count, _ = struct.unpack_from("<IIII", e, 36)
+                    r = []
+                    for j in range(first, first + count):
+                        ex = t[eo + j * ee:eo + (j + 1) * ee]
+                        ns, tt, data, _ = struct.unpack_from("<QIQI", ex, 0)
+                        if tt != 0:
+                            raise RuntimeError("unexpected extent type")
+                        r.append((ns, data))
+                    if r:
+                        return r
+    raise RuntimeError(name + " not found in super")
+
+
+def need(path):
+    if not os.path.exists(path):
+        raise RuntimeError("missing " + path)
+    return path
+
+
+def copy(src, dst):
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    shutil.copyfile(src, dst)
+
+
+def num(path):
+    return int(open(path, "rb").read().split(b"\0")[0])
+
+
+def amp_firmware(a):
+    """Cirrus speaker-protection firmware from the stock vendor image in super."""
+    out = a.dest + "/cirrus/cs35l41-dsp1-spk-prot"
+    if os.path.exists(out + ".wmfw") and os.path.exists(out + ".bin"):
+        return "present"
+    ext = super_extents("vendor")
+    if len(ext) > 1:
+        raise RuntimeError("vendor is split into %d pieces, not supported yet" % len(ext))
+    sectors, start = ext[0]
+    dev = run("losetup", "--find", "--show", "--read-only", "--offset", str(start * 512),
+              "--sizelimit", str(sectors * 512), os.path.realpath(PL + "super")).strip()
+    try:
+        # Stock vendor is EROFS; other ROMs may use ext4
+        with Ro(dev, None, "ro") as m:
+            for src in (m + "/firmware/cs35l40-spk-dsp1-spk-prot",
+                        m + "/firmware/cs35l41-spk-dsp1-spk-prot",
+                        m + "/firmware/cirrus/cs35l41-dsp1-spk-prot"):
+                if os.path.exists(src + ".wmfw"):
+                    break
+            else:
+                found = [f for f in os.listdir(m + "/firmware") if "cs35l4" in f] \
+                    if os.path.isdir(m + "/firmware") else []
+                raise RuntimeError("no speaker firmware in vendor (cs35l4* files: %s)" % found)
+            for e in (".wmfw", ".bin"):
+                copy(need(src + e), out + e)
+            return "from " + os.path.relpath(src, m)
+    finally:
+        run("losetup", "--detach", dev)
+
+
+def calibration(a):
+    """Factory speaker calibration, one file per amp, read by the cs35l41 driver."""
+    outs = {addr: a.dest + "/cirrus/cs35l41-cal-11-%s.bin" % addr for addr in AMPS}
+    if all(os.path.exists(p) for p in outs.values()):
+        return "present"
+    with Ro(PL + "sec_efs", "ext4", "ro,noload") as m:
+        c = m + "/cirrus/"
+        temp = num(need(c + "temp_cal"))
+        for addr, s in AMPS.items():
+            v = [num(need(c + "rdc_cal" + s)), temp, num(need(c + "vsc_cal" + s)),
+                 num(need(c + "isc_cal" + s))]
+            if not 5000 < v[0] < 15000:
+                raise RuntimeError("implausible speaker resistance %d for amp %s" % (v[0], addr))
+            os.makedirs(a.dest + "/cirrus", exist_ok=True)
+            with open(outs[addr], "wb") as f:
+                f.write(struct.pack("<4I", *v))
+    return "4 amps"
+
+
+def bt_address(a):
+    p = a.etc + "/bt_addr"
+    if os.path.exists(p):
+        return "present"
+    with Ro(PL + "efs", "ext4", "ro,noload") as m:
+        addr = open(need(m + "/bluetooth/bt_addr")).read().strip().upper()
+    if not re.fullmatch("([0-9A-F]{2}:){5}[0-9A-F]{2}", addr):
+        raise RuntimeError("unexpected Bluetooth address format")
+    os.makedirs(a.etc, exist_ok=True)
+    with open(p, "w") as f:
+        f.write(addr + "\n")
+    os.chmod(p, 0o644)
+    return addr
+
+
+def wifi_address(a):
+    """Use the tablet's real Wi-Fi address, so routers keep giving it the same IP."""
+    p = a.nm + "/20-s7buntu-wifi-mac.conf"
+    if os.path.exists(p):
+        return "present"
+    with Ro(PL + "efs", "ext4", "ro,noload") as m:
+        addr = open(need(m + "/wifi/.mac.info")).read().strip().upper()
+    if not re.fullmatch("([0-9A-F]{2}:){5}[0-9A-F]{2}", addr):
+        raise RuntimeError("unexpected Wi-Fi address format")
+    os.makedirs(a.nm, exist_ok=True)
+    with open(p, "w") as f:
+        f.write("# S7-buntu: the tablet's own Wi-Fi address, from efs:/wifi/.mac.info\n"
+                "[device]\nwifi.scan-rand-mac-address=no\n\n"
+                "[connection]\nwifi.cloned-mac-address=%s\n" % addr)
+    os.makedirs(a.etc, exist_ok=True)
+    with open(a.etc + "/wifi_addr", "w") as f:
+        f.write(addr + "\n")
+    return addr
+
+
+STEPS = {"amp-firmware": amp_firmware, "calibration": calibration,
+         "bt-address": bt_address, "wifi-address": wifi_address}
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    p.add_argument("--dest", default="/usr/lib/firmware")
+    p.add_argument("--etc", default="/etc/s7buntu")
+    p.add_argument("--nm", default="/etc/NetworkManager/conf.d")
+    p.add_argument("steps", nargs="*", help=", ".join(STEPS))
+    a = p.parse_args(argv)
+    a.steps = a.steps or list(STEPS)
+    unknown = [s for s in a.steps if s not in STEPS]
+    if unknown:
+        p.error("unknown step: " + ", ".join(unknown))
+    failed = 0
+    for name in a.steps:
+        try:
+            print("ok: %s (%s)" % (name, STEPS[name](a)), flush=True)
+        except Exception as e:  # noqa: BLE001 - report and go on with the next step
+            print("FAILED: %s - %s" % (name, e), flush=True)
+            failed = 1
+    return failed
+
+
+if __name__ == "__main__":
+    sys.exit(main())

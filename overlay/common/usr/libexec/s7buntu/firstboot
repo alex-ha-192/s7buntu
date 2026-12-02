@@ -47,6 +47,11 @@ copy_firmware() {
 }
 copy_firmware || echo "firmware copy failed"
 
+# ---- speaker firmware and calibration, Bluetooth and Wi-Fi addresses -------
+# From the stock vendor (in super), sec_efs and efs, all mounted read-only;
+# each step runs once and is skipped when its output exists.
+/usr/libexec/s7buntu/device-data || echo "device-data: some steps failed (see above)"
+
 # ---- settings defaults ------------------------------------------------------
 if [ /usr/share/glib-2.0/schemas -nt $STATE/schemas ] 2>/dev/null || [ ! -e $STATE/schemas ]; then
 	glib-compile-schemas /usr/share/glib-2.0/schemas && touch $STATE/schemas

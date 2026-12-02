@@ -1,0 +1,24 @@
+#!/bin/sh
+# S7-buntu: start the remote processors (audio, compute and sensor DSPs) and
+# the sound card, in the order the Tab S7+ mainline project found reliable
+# (JeyKul/gts7xl-mainline, rootfs/overlay/usr/local/sbin/audio-up, MIT).
+# Mixer settings live in the UCM profile (ucm2/Samsung/gts7), which PipeWire
+# applies; the amps are kept awake by 70-s7buntu-audio.rules.
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+for m in qcom_glink_smem qrtr-smd qcom_pd_mapper qcom_q6v5_pas snd-soc-cs35l41-i2c apr \
+	 q6asm-dai q6afe-dai q6routing q6afe-clocks; do
+	modprobe $m || echo "audio-up: modprobe $m failed"
+done
+# The ADSP must have booted and registered its services before the card probes
+for i in $(seq 1 30); do
+	for r in /sys/class/remoteproc/remoteproc*; do
+		[ "$(cat $r/name 2>/dev/null)" = adsp ] || continue
+		[ "$(cat $r/state)" = running ] && break 2
+	done
+	sleep 1
+done
+echo "audio-up: adsp $(for r in /sys/class/remoteproc/*; do [ "$(cat $r/name)" = adsp ] && cat $r/state; done) after ${i}s"
+sleep 12
+modprobe snd-soc-sm8250
+for i in $(seq 1 20); do [ -e /proc/asound/card0 ] && break; sleep 1; done
+cat /proc/asound/cards

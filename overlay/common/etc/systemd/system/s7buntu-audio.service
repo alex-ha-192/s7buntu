@@ -1,0 +1,13 @@
+[Unit]
+Description=S7-buntu: audio DSP and sound card
+After=s7buntu-firstboot.service systemd-udevd.service
+Wants=s7buntu-firstboot.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/s7buntu/audio-up
+TimeoutStartSec=120
+
+[Install]
+WantedBy=multi-user.target
