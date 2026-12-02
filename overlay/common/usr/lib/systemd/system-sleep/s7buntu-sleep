@@ -46,6 +46,13 @@ pre/*)
 		systemctl stop s7buntu-sensord-fs
 		echo stop > $r/state && echo $r > $STATE/slpi
 	done
+	# The charger/USB chip (max77705) shares one interrupt for everything;
+	# on the PC's USB port its charger input flaps about once a second and
+	# woke the tablet within a second of every suspend (IRQ 157, 18:38).
+	# Wake by the power key (and keyboard cover) only, as the SteamOS port.
+	for w in /sys/bus/i2c/drivers/max77705/*/power/wakeup; do
+		[ "$(cat $w 2>/dev/null)" = enabled ] && echo disabled > $w && echo $w
+	done > $STATE/chgwake
 	if [ -e /sys/bus/pci/devices/0000:00:00.0/remove ]; then
 		echo 1 > /sys/bus/pci/devices/0000:00:00.0/remove && touch $STATE/pci
 	fi
@@ -55,11 +62,12 @@ post/*)
 	[ -s $STATE/idle ] && for st in $(cat $STATE/idle); do echo 0 > $st; done
 	echo none > /sys/power/pm_test 2>/dev/null
 	[ -s $STATE/loglevel ] && cat $STATE/loglevel > /proc/sys/kernel/printk
+	[ -s $STATE/chgwake ] && for w in $(cat $STATE/chgwake); do echo enabled > $w; done
 	[ -e $STATE/pci ] && echo 1 > /sys/bus/pci/rescan
 	[ -s $STATE/slpi ] && echo start > $(cat $STATE/slpi)/state
 	[ -s $STATE/sensors ] && systemctl start --no-block $(cat $STATE/sensors)
 	[ -e $STATE/bt ] && rfkill unblock bluetooth
-	rm -f $STATE/pci $STATE/sensors $STATE/bt $STATE/idle $STATE/loglevel $STATE/slpi
+	rm -f $STATE/pci $STATE/sensors $STATE/bt $STATE/idle $STATE/loglevel $STATE/slpi $STATE/chgwake
 	;;
 esac
 exit 0

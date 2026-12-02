@@ -111,6 +111,7 @@ report() {
 	journalctl -b 0 --no-pager -o short-monotonic | grep -iE "backlight|brightness" | grep -v "kbd backlight" | tail -n 20
 	s suspend; cat /sys/power/mem_sleep /sys/power/state 2>&1
 	echo "wakeup irq: $(cat /sys/power/pm_wakeup_irq 2>&1)"
+	echo "devices allowed to wake:"; for w in $(find /sys/devices -path "*/power/wakeup" 2>/dev/null); do [ "$(cat $w 2>/dev/null)" = enabled ] && echo "  ${w%/power/wakeup}"; done | head -n 40
 	echo "pm_test: $(cat /sys/power/pm_test 2>&1)"
 	for c in /sys/devices/system/cpu/cpu0/cpuidle/state*; do echo "$(basename $c) $(cat $c/name) disable=$(cat $c/disable) usage=$(cat $c/usage) s2idle=$(cat $c/s2idle/usage 2>/dev/null)"; done
 	cat /sys/kernel/debug/suspend_stats 2>&1 | head -n 20
