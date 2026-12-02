@@ -1,0 +1,94 @@
+From cc7d90310ef87c827646dda6e36a9b2cccf4b446 Mon Sep 17 00:00:00 2001
+From: s7buntu <s7buntu@localhost>
+Date: Wed, 2 Dec 2026 10:50:34 +0000
+Subject: [PATCH] drm/panel: nt36523: give the Tab S7 panel an EDID
+
+DSI panels have no EDID, so the connector reports no vendor, product or
+serial. GNOME keys per-monitor brightness on those and fails with null
+strings ('Argument string may not be null' in brightnessManager.js,
+gsd-power 'max > min'), leaving the brightness control dead on the
+Galaxy Tab S7. Attach a small EDID made for this panel (passes
+edid-decode -c); the driver's own size and bpc still apply.
+---
+ drivers/gpu/drm/panel/panel-novatek-nt36523.c | 37 +++++++++++++++++++
+ 1 file changed, 37 insertions(+)
+
+diff --git a/drivers/gpu/drm/panel/panel-novatek-nt36523.c b/drivers/gpu/drm/panel/panel-novatek-nt36523.c
+index fa6cd611b..f835ed1e1 100644
+--- a/drivers/gpu/drm/panel/panel-novatek-nt36523.c
++++ b/drivers/gpu/drm/panel/panel-novatek-nt36523.c
+@@ -17,6 +17,7 @@
+ 
+ #include <drm/drm_connector.h>
+ #include <drm/drm_crtc.h>
++#include <drm/drm_edid.h>
+ #include <drm/drm_mipi_dsi.h>
+ #include <drm/drm_modes.h>
+ #include <drm/drm_of.h>
+@@ -56,6 +57,13 @@ struct panel_desc {
+ 	u16 default_brightness;
+ 	/* Lowest value sent unless the backlight is blanked (0 is black) */
+ 	u16 min_brightness;
++	/*
++	 * Identity for userspace: DSI panels have no EDID, and desktops key
++	 * per-monitor settings (GNOME: brightness) on its vendor, product and
++	 * serial, failing when they are missing.
++	 */
++	const u8 *edid;
++	size_t edid_len;
+ };
+ 
+ static inline struct panel_info *to_panel_info(struct drm_panel *panel)
+@@ -1370,6 +1378,25 @@ static const struct panel_desc elish_csot_desc = {
+ 	.is_dual_dsi = true,
+ };
+ 
++/*
++ * Made for this panel (passes edid-decode -c): vendor CSO, product 0x6523,
++ * name "Galaxy Tab S7", serial string "NT36523", 148x236 mm, 8 bpc, sRGB,
++ * the mode below as the detailed timing.
++ */
++static const u8 gts7l_csot_edid[EDID_LENGTH] = {
++	0x00, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x00, 0x0e, 0x6f, 0x23, 0x65,
++	0x00, 0x00, 0x00, 0x00, 0x01, 0x1e, 0x01, 0x04, 0xa5, 0x0f, 0x18, 0x78,
++	0x06, 0xee, 0x91, 0xa3, 0x54, 0x4c, 0x99, 0x26, 0x0f, 0x50, 0x54, 0x00,
++	0x00, 0x00, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01,
++	0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0xc2, 0xde, 0x40, 0xe8, 0x60, 0x00,
++	0x22, 0xa0, 0xa8, 0x04, 0xa1, 0x04, 0x94, 0xec, 0x00, 0x00, 0x00, 0x18,
++	0x00, 0x00, 0x00, 0xfc, 0x00, 0x47, 0x61, 0x6c, 0x61, 0x78, 0x79, 0x20,
++	0x54, 0x61, 0x62, 0x20, 0x53, 0x37, 0x00, 0x00, 0x00, 0xff, 0x00, 0x4e,
++	0x54, 0x33, 0x36, 0x35, 0x32, 0x33, 0x0a, 0x20, 0x20, 0x20, 0x20, 0x20,
++	0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++	0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xdb,
++};
++
+ static const struct panel_desc gts7l_csot_desc = {
+ 	.modes = gts7l_csot_modes,
+ 	.num_modes = ARRAY_SIZE(gts7l_csot_modes),
+@@ -1393,6 +1420,8 @@ static const struct panel_desc gts7l_csot_desc = {
+ 	.max_brightness = 382,
+ 	.default_brightness = 133,
+ 	.min_brightness = 3,
++	.edid = gts7l_csot_edid,
++	.edid_len = sizeof(gts7l_csot_edid),
+ };
+ 
+ static const struct panel_desc j606f_boe_desc = {
+@@ -1508,6 +1537,14 @@ static int nt36523_get_modes(struct drm_panel *panel,
+ 		drm_mode_probed_add(connector, mode);
+ 	}
+ 
++	if (pinfo->desc->edid) {
++		const struct drm_edid *drm_edid;
++
++		drm_edid = drm_edid_alloc(pinfo->desc->edid, pinfo->desc->edid_len);
++		drm_edid_connector_update(connector, drm_edid);
++		drm_edid_free(drm_edid);
++	}
++
+ 	connector->display_info.width_mm = pinfo->desc->width_mm;
+ 	connector->display_info.height_mm = pinfo->desc->height_mm;
+ 	connector->display_info.bpc = pinfo->desc->bpc;
+-- 
+2.56.1
+

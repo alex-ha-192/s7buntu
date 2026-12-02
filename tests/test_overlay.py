@@ -44,3 +44,9 @@ def test_units_installed_by_wantedby_exist():
             if exe.startswith("/usr/libexec/s7buntu/") and exe not in BUILT:
                 assert any((OVERLAY / d / exe.lstrip("/")).exists() for d in ("common", "fedora", "ubuntu")), \
                     f"{unit.name}: {exe} not in the overlay"
+
+
+def test_no_spaces_in_overlay_paths():
+    # The kernel's initramfs list splits at spaces: such files never reach the
+    # tablet (the UCM profile "Galaxy Tab S7.conf" went missing this way)
+    assert [str(p) for p in OVERLAY.rglob("* *")] == []
