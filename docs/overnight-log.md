@@ -305,4 +305,7 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
   silent playback now: FE->BE started, amps enabled, firmware running. Mic: stock main mic is
   DMIC1 (vendor mixer_paths.xml), we read DMIC3 -> switched (RMS 219 quiet). Rear camera 0
   (9025). Power key: GNOME 'interactive' powers off on the lock screen -> 'nothing' for now.
-
+- 17:00 9026: the amp driver waits up to 100 ms for the firmware's answer (it takes >15 ms), so
+  "resume" no longer logs a failure. Built and pushed, not installed yet: the owner may be
+  testing the 16:45 build; it goes out with the next update.
+\n

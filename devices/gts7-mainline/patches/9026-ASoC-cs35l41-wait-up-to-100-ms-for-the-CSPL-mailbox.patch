@@ -1,0 +1,39 @@
+From 80280ef155fe980a4edef7691daa03366dffb587 Mon Sep 17 00:00:00 2001
+From: s7buntu <s7buntu@localhost>
+Date: Wed, 2 Dec 2026 15:46:41 +0000
+Subject: [PATCH] ASoC: cs35l41: wait up to 100 ms for the CSPL mailbox
+
+Samsung's Tab S7 speaker firmware reaches RUNNING after more than
+15 ms (seen in the registers during playback), so RESUME was logged as
+failed and the DAPM event returned -ENOMSG.
+---
+ sound/soc/codecs/cs35l41-lib.c | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/sound/soc/codecs/cs35l41-lib.c b/sound/soc/codecs/cs35l41-lib.c
+index 77d5a64db..a2e8f2884 100644
+--- a/sound/soc/codecs/cs35l41-lib.c
++++ b/sound/soc/codecs/cs35l41-lib.c
+@@ -1463,8 +1463,8 @@ int cs35l41_set_cspl_mbox_cmd(struct device *dev, struct regmap *regmap,
+ 	 * Older CSPL firmware (Samsung's 2020 speaker protection for the
+ 	 * Galaxy Tab S7) only reads the mailbox when the driver-to-DSP
+ 	 * mailbox interrupt is unmasked, as the vendor driver does: clear the
+-	 * sticky bits, unmask it for the command, mask it again afterwards,
+-	 * and give the firmware up to 15 ms.
++	 * sticky bits, unmask it for the command, mask it again afterwards.
++	 * That firmware answers RESUME after more than 15 ms: wait up to 100.
+ 	 */
+ 	regmap_write(regmap, CS35L41_IRQ2_STATUS2, irq);
+ 	regmap_write(regmap, CS35L41_IRQ1_STATUS2, BIT(CS35L41_DSP_VIRT2_MBOX_SHIFT));
+@@ -1480,7 +1480,7 @@ int cs35l41_set_cspl_mbox_cmd(struct device *dev, struct regmap *regmap,
+ 	}
+ 
+ 	// Read mailbox status and verify it is appropriate for the given cmd
+-	for (i = 0; i < 15; i++) {
++	for (i = 0; i < 100; i++) {
+ 		usleep_range(1000, 1100);
+ 
+ 		ret = regmap_read(regmap, CS35L41_DSP_MBOX_2, &sts);
+-- 
+2.56.1
+
