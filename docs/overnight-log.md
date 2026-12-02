@@ -81,9 +81,9 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
 ### Needs me (exact actions, in order)
 - **Panel marks (13:11): the marks also show on Samsung's warning screen**, so they are on the
   panel, most likely LCD image retention from the native-display test (10:46-12:56). Best
-  chance of it fading: power the tablet off (unplug USB first, then hold Power + Vol Down until
-  it restarts... or Settings power-off) and leave it off for several hours, then check a plain
-  grey or white screen. Tell me whether it fades.
+  chance of it fading: unplug the USB cable first (with USB power it restarts instead of
+  switching off), then switch off from GNOME (top-right menu -> Power Off), and leave it off for
+  several hours; then check a plain grey or white screen. Tell me whether it fades.
 - **Artifacts (13:10, still there after the 13:04 fix):** do they move with the picture (rotate
   with the screen, hidden under a window), or stay fixed on the glass? Fixed on the glass =
   LCD image retention, likely from ~2 h of the native-display test's panel settings; normally
