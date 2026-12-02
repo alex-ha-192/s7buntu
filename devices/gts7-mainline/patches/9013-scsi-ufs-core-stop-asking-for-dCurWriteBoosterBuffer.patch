@@ -1,0 +1,60 @@
+From b2fcaf651fc763b2a22d8ed4ef5570d4b3e28893 Mon Sep 17 00:00:00 2001
+From: s7buntu <s7buntu@localhost>
+Date: Wed, 2 Dec 2026 02:06:50 +0000
+Subject: [PATCH] scsi: ufs: core: stop asking for dCurWriteBoosterBufferSize
+ once rejected
+
+The UFS device of the Galaxy Tab S7 (SM-T870) answers the query for
+dCurWriteBoosterBufferSize (attribute 0x1f) with an invalid-response
+error. ufshcd_wb_curr_buff_threshold_check() asks at every runtime
+suspend, with three retries and an error line each: 76 lines in the
+first 3.5 minutes of a desktop boot. Remember the rejection and decide
+on the available buffer size alone, as before the attribute was used.
+---
+ drivers/ufs/core/ufshcd.c | 12 ++++++++++++
+ include/ufs/ufs.h         |  2 ++
+ 2 files changed, 14 insertions(+)
+
+diff --git a/drivers/ufs/core/ufshcd.c b/drivers/ufs/core/ufshcd.c
+index ca8329052..ac9e361e0 100644
+--- a/drivers/ufs/core/ufshcd.c
++++ b/drivers/ufs/core/ufshcd.c
+@@ -6483,10 +6483,22 @@ static bool ufshcd_wb_curr_buff_threshold_check(struct ufs_hba *hba,
+ 	int ret;
+ 	u8 index;
+ 
++	/*
++	 * Some devices (the Galaxy Tab S7's UFS) reject this attribute; asking
++	 * again at every runtime suspend only fills the log with retries.
++	 */
++	if (hba->dev_info.wb_cur_buf_unsupported)
++		return avail_buf < hba->vps->wb_flush_threshold;
++
+ 	index = ufshcd_wb_get_query_index(hba);
+ 	ret = ufshcd_query_attr_retry(hba, UPIU_QUERY_OPCODE_READ_ATTR,
+ 					      QUERY_ATTR_IDN_CURR_WB_BUFF_SIZE,
+ 					      index, 0, &cur_buf);
++	if (ret == -EINVAL) {
++		dev_info(hba->dev, "dCurWriteBoosterBufferSize not supported, using the available size alone\n");
++		hba->dev_info.wb_cur_buf_unsupported = true;
++		return avail_buf < hba->vps->wb_flush_threshold;
++	}
+ 	if (ret) {
+ 		dev_err(hba->dev, "%s: dCurWriteBoosterBufferSize read failed %d\n",
+ 			__func__, ret);
+diff --git a/include/ufs/ufs.h b/include/ufs/ufs.h
+index afbb32654..dd06921d6 100644
+--- a/include/ufs/ufs.h
++++ b/include/ufs/ufs.h
+@@ -645,6 +645,8 @@ struct ufs_dev_info {
+ 	/* UFS WB related flags */
+ 	bool    wb_enabled;
+ 	bool    wb_buf_flush_enabled;
++	/* The device rejects dCurWriteBoosterBufferSize */
++	bool	wb_cur_buf_unsupported;
+ 	u8	wb_dedicated_lu;
+ 	u8      wb_buffer_type;
+ 	u16	ext_wb_sup;
+-- 
+2.56.1
+

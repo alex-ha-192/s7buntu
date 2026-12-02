@@ -29,6 +29,8 @@
   (read-only), board revision from the bootloader's original arguments in
   `/proc/device-tree/chosen/bootargs` (our forced command line drops it from /proc/cmdline).
   The accelerometer mount matrix is the S7+'s; to check on the 11".
+- UFS (9013): the WriteBooster "current buffer size" query that this tablet's UFS rejects is
+  no longer repeated at every runtime suspend (was 3 retries + error lines each time).
 - Cameras: Samsung's tree for every 11-inch revision includes the S7+'s own camera file
   (`camera_sensor_gts7xl_r01.dtsi`), so our kernel already describes the right sensors
   (s5k3m5 rear, s5k5e9 ultrawide, s5k4ha front). Added libcamera tuning files, CPU debayer for
@@ -135,4 +137,7 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
 - 02:20 Cameras (see summary).
 - 02:30 Checked the Download Mode values against Samsung's SM8250 source (LineageOS mirror of
   Samsung's kernel): "download" is PON 0x15, not 0x21; fixed 9007 before it reached the tablet.
+- 02:45 CLAUDE.md updated (overnight work, fastboot gotcha). UFS log spam: the baseline's
+  `idn 31 ... err -22` is dCurWriteBoosterBufferSize (0x1f), read at every runtime suspend;
+  9013 stops after the first rejection.
 
