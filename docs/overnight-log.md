@@ -206,3 +206,7 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
   (Wi-Fi PCIe down, sensor streams paused, Bluetooth off during sleep); inert while suspend is off.
   CI cancels a running build on each push (newest wins), so `kernel-latest` is still 00:55;
   the build for d881349 is running.
+- 09:45 Still waiting for Download Mode. GPU zap: the 7 s failure was before firstboot copied the
+  tablet's own zap; the retry at 58 s logged no error, so from now on it should load at boot
+  (to confirm). GNOME stays on software rendering until the native display: mutter wants the
+  GPU that drives the screen (msm here is render-only next to simpledrm).
