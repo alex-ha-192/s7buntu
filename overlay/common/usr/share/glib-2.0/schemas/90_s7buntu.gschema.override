@@ -29,11 +29,16 @@ natural-scroll=false
 button-layout='appmenu:minimize,close'
 
 [org.gnome.settings-daemon.plugins.power]
-# Suspend is under test: the power key suspends, idle never does.
+# Suspend works (2026-12-02: power key, woken only by the power key).
+# Like a phone, a dark screen means suspended: the idle suspend comes with
+# the screen blank (idle-delay below), so the power key always wakes the
+# tablet instead of suspending a screen that is already off (owner).
 # ('interactive' would power off at once on the lock and login screens, and
 # with USB power that is a restart.)
-sleep-inactive-battery-type='nothing'
-sleep-inactive-ac-type='nothing'
+sleep-inactive-battery-type='suspend'
+sleep-inactive-battery-timeout=180
+sleep-inactive-ac-type='suspend'
+sleep-inactive-ac-timeout=180
 power-button-action='suspend'
 # Automatic brightness off: the ambient light bridge isn't calibrated against
 # this panel's levels and pulled against the slider (owner, 2026-12-02).
@@ -41,7 +46,14 @@ ambient-enabled=false
 idle-dim=true
 
 [org.gnome.desktop.session]
+# Keep equal to the sleep-inactive timeouts above
 idle-delay=uint32 180
+
+[org.gnome.settings-daemon.peripherals.touchscreen]
+# Landscape by default: lying flat, the accelerometer has no answer and the
+# session kept whatever it picked first, often portrait (owner, 2026-12-02).
+# Auto-rotate is one tap away in the quick settings.
+orientation-lock=true
 
 [org.gnome.desktop.screensaver]
 lock-delay=uint32 0
