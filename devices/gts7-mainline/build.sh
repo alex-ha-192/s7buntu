@@ -33,6 +33,8 @@ export ARCH=arm64 CROSS_COMPILE=${CROSS_COMPILE:-aarch64-linux-gnu-}
 export LOCALVERSION=
 CC=${CROSS_COMPILE}gcc
 mkdir -p "$WORK"
+# Absolute: make -C would resolve a relative O= from inside the kernel tree
+WORK=$(cd "$WORK" && pwd)
 cd "$WORK"
 
 step() { printf '\n==> %s\n' "$*"; }
