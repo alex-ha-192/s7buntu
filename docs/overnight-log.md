@@ -151,3 +151,4 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
 - 03:12 Still waiting (tablet in fastboot, GPG passphrase not cached).
 - 03:15 GPG unlocked; log committed. AppImage rebuilt. A watcher runs the kernel-only update (build/kernel package, through 9013) as soon as Download Mode appears.
 - 03:42 Tablet still in fastboot; waiting for the button steps in "Needs me".
+- 04:12 Still in fastboot; the kernel-only watcher waits until ~07:46.
