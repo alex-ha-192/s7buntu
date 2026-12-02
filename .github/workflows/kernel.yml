@@ -38,6 +38,8 @@ jobs:
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
+          # Runs outside the checkout, so gh can't infer the repository
+          GH_REPO: ${{ github.repository }}
         run: |
           cd "$RUNNER_TEMP/kernel"
           gh release view kernel-latest >/dev/null 2>&1 || \

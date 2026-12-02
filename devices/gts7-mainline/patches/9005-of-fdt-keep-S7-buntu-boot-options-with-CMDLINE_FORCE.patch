@@ -1,0 +1,108 @@
+From c13c367104b654be6269eed901613570189220b4 Mon Sep 17 00:00:00 2001
+From: s7buntu <s7buntu@localhost>
+Date: Wed, 2 Dec 2026 00:05:39 +0000
+Subject: [PATCH] of: fdt: keep S7-buntu boot options with CMDLINE_FORCE
+
+The Tab S7+ base config forces the kernel command line, which also threw
+away the options S7-buntu puts in the boot image. On the first SM-T870
+boot that meant no clk_ignore_unused: 'clk: Disabling unused clocks'
+switched off gcc_disp_hf_axi_clk and the bootloader's picture went black
+a fraction of a second after the framebuffer console came up. It also
+dropped s7.install and s7.distro, which the initramfs relies on.
+
+Keep the forced line in charge, but append a short list of bootloader
+arguments after it: androidboot.serialno (as before), s7.*, loglevel=,
+fbcon=, quiet, splash, clk_ignore_unused and pd_ignore_unused.
+---
+ drivers/of/fdt.c | 63 ++++++++++++++++++++++++++++++++++++------------
+ 1 file changed, 47 insertions(+), 16 deletions(-)
+
+diff --git a/drivers/of/fdt.c b/drivers/of/fdt.c
+index 848f5b930..da0eaf59f 100644
+--- a/drivers/of/fdt.c
++++ b/drivers/of/fdt.c
+@@ -1088,6 +1088,34 @@ int __init early_init_dt_scan_memory(void)
+ 	return found_memory;
+ }
+ 
++#ifdef CONFIG_CMDLINE_FORCE
++/*
++ * Bootloader arguments that survive CONFIG_CMDLINE_FORCE. Keys ending in
++ * '.' or '=' match as prefixes, the rest as whole words.
++ */
++static bool __init cmdline_force_keep(const char *t, size_t n)
++{
++	static const char * const keys[] __initconst = {
++		"androidboot.serialno=", "s7.", "loglevel=", "fbcon=",
++		"quiet", "splash", "clk_ignore_unused", "pd_ignore_unused",
++	};
++	int i;
++
++	for (i = 0; i < ARRAY_SIZE(keys); i++) {
++		size_t k = strlen(keys[i]);
++		char last = keys[i][k - 1];
++
++		if (last == '.' || last == '=') {
++			if (n > k && !strncmp(t, keys[i], k))
++				return true;
++		} else if (n == k && !strncmp(t, keys[i], k)) {
++			return true;
++		}
++	}
++	return false;
++}
++#endif
++
+ int __init early_init_dt_scan_chosen(char *cmdline)
+ {
+ 	int l, node;
+@@ -1138,27 +1166,30 @@ int __init early_init_dt_scan_chosen(char *cmdline)
+ #elif defined(CONFIG_CMDLINE_FORCE)
+ 	{
+ 		/*
+-		 * Keep the bootloader's device serial number: Android takes it
+-		 * from androidboot.serialno (adb, Build.getSerial()). Only that
+-		 * key, so the rest of the forced command line stays in charge.
++		 * The forced command line stays in charge, but a few
++		 * bootloader arguments are kept and appended after it (so
++		 * they win): the device serial number Android reads, and the
++		 * S7-buntu boot image options (s7.*, loglevel, console
++		 * rotation, quiet/splash, clk/pd_ignore_unused).
+ 		 */
+-		static char serial[64] __initdata;
+-		const char *s = strstr(cmdline, "androidboot.serialno=");
++		static char kept[COMMAND_LINE_SIZE] __initdata;
++		const char *p = cmdline;
+ 
+-		serial[0] = 0;
+-		if (s) {
+-			size_t n = strcspn(s, " ");
+-
+-			if (n < sizeof(serial)) {
+-				memcpy(serial, s, n);
+-				serial[n] = 0;
++		kept[0] = 0;
++		while (*p) {
++			size_t n;
++
++			p += strspn(p, " ");
++			n = strcspn(p, " ");
++			if (n && cmdline_force_keep(p, n) &&
++			    strlen(kept) + n + 2 < sizeof(kept)) {
++				strlcat(kept, " ", sizeof(kept));
++				strncat(kept, p, n);
+ 			}
++			p += n;
+ 		}
+ 		strscpy(cmdline, CONFIG_CMDLINE, COMMAND_LINE_SIZE);
+-		if (serial[0]) {
+-			strlcat(cmdline, " ", COMMAND_LINE_SIZE);
+-			strlcat(cmdline, serial, COMMAND_LINE_SIZE);
+-		}
++		strlcat(cmdline, kept, COMMAND_LINE_SIZE);
+ 	}
+ #else
+ 	/* No arguments from boot loader, use kernel's  cmdl*/
+-- 
+2.43.0
+
