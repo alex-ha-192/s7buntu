@@ -85,7 +85,7 @@ aarch64 libc headers, bc, bison, flex, openssl, cpio, xz, python3).
 CI (`.github/workflows/kernel.yml`) publishes the `kernel-latest` release the
 app downloads by default; a cold CI build takes ~2.5 h.
 
-## Status on the owner's SM-T870 (Fedora 45), updated 2026-12-02 15:45
+## Status on the owner's SM-T870 (Fedora 45), updated 2026-12-02 16:45
 
 Keep this table current: update it whenever an item changes, so the next
 session starts from the truth. Details and timeline: `docs/overnight-log.md`.
@@ -95,13 +95,13 @@ session starts from the truth. Details and timeline: `docs/overnight-log.md`.
 | 1 | GNOME login | ✅ confirmed (fix: overlay made / and /etc root-owned) | - |
 | 2 | Wi-Fi | ✅ scans, own MAC from efs | - |
 | 3 | Bluetooth | ✅ hci0 up with efs address | scan test |
-| 4 | Sound | Card + amps + firmware + calibration OK. **Speakers and Microphone are PipeWire's defaults** (gdm session, 2026-12-02 15:45). Mic fixed by 9023 (VA macro channel count went to -4 → hw_params EINVAL); report's 1 s capture: peak 12525. | Owner: confirm sound out, L/R in landscape, mic level in GNOME Settings. |
+| 4 | Sound | Owner (16:30): mic level moved but ignored sound; speakers silent. Fixes: amp firmware needs its mailbox interrupt unmasked (9024; before, RESUME never took and the amps stayed paused); mic is DMIC1 per stock mixer_paths.xml (was DMIC3). During 4 s of silence: FE→BE started (S32, 4 ch), amps globally enabled, firmware running. Mic RMS 219 in a quiet room. | Owner: test speakers, L/R in landscape, mic responds. Amp RESUME still logs a timeout (firmware answers after >15 ms; harmless). |
 | 5 | Display / GPU / brightness | Framebuffer (simpledrm) only. Native display **disabled** (see above). Owner wants native display. Review against Samsung done (`docs/native-display-review.md`): panel commands, mode, rate, reset, PLL match; C-PHY timings + drive tuning differed (fixed 9021), 60 ms LP-11 wait added (9022). simpledrm votes interconnect + MMCX (9018/9019). Idle CPU fixed (9017). | **Owner's go-ahead** for a short watched native test (plan in the review doc); the app's refusal is lifted only for that run. Brightness follows. |
-| 6 | Suspend / shutdown | Suspend disabled; S7+ sleep hooks ported (inert); screen off worked on native only | Shutdown-hang culprit (9006 logs it); s2idle needs screen off |
-| 7 | Cameras | ✅ picture in Snapshot (owner); rotation +90 for all sensors (9020) to confirm | Confirm rear/front orientation |
-| 8 | CPU name | 9009 in kernel | Confirm in Settings → About |
+| 6 | Suspend / shutdown | Suspend disabled. Owner: power key restarted the tablet (GNOME 'interactive' powers off at once on the lock/login screen; with USB power that's a restart). Power key now does nothing. GNOME power-off works but restarts on USB power. | Owner wants power key → suspend: needs a watched s2idle test. Check whether the bootloader passes androidboot.mode=charger after power-off on USB (report: boot-mode) and stay off in that case. |
+| 7 | Cameras | ✅ picture; front upright (owner); rear was upside down, now 0° (9025) | Owner: confirm rear |
+| 8 | CPU name | ✅ shown in Settings → About (owner) | - |
 | 9 | S Pen | Digitizer answers (LDO13 supply, 9015) | Owner doesn't have the pen now |
-| 10 | Auto-rotate / brightness | Matrix `-1,0,0; 0,-1,0` (S7+ was 90° off, identity 180° off), to confirm; light sensor bridge up | Confirm all four directions |
+| 10 | Auto-rotate / brightness | ✅ auto-rotate works (owner); light sensor bridge up | Auto-brightness needs brightness (item 5) |
 | 11 | Touch / splash | Touch works | Check rotation mapping |
 | 12 | Clock / video / cover | ✅ RTC offset restore (offline), ✅ iris H.264 enc/dec round trip, ✅ cover keyboard/touchpad | - |
 | 13 | kernel-latest / docs | CI current (newest push wins, ~6 min incremental) | Keep docs in step |
@@ -152,4 +152,12 @@ github.com/miraclestars/android_kernel_samsung_sm8250
 - The lpass VA macro's mixer switch changed its channel count on every write,
   even with no change; it went negative and broke capture (9023). The TX, RX
   and WSA macros have the same pattern, but nothing here uses them.
+- Samsung's CS35L41 speaker firmware (2020) only reads its CSPL mailbox with
+  the driver-to-DSP interrupt (IRQ2_MASK2 bit 20) unmasked (9024), and answers
+  RESUME after more than 15 ms.
+- The stock audio routing is in vendor's /etc/mixer_paths.xml (copied by
+  device-data to /var/lib/s7buntu/vendor-audio, shown in the report): main mic
+  DMIC1, sub mic DMIC3, speakers on PRI_TDM_RX_0.
+- GNOME's power-button-action 'interactive' powers off immediately on the lock
+  and login screens.
 
