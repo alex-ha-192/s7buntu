@@ -11,6 +11,12 @@ on:
 permissions:
   contents: write
 
+# One build at a time: a newer push supersedes the build in progress, so an
+# older kernel can never finish last and overwrite kernel-latest.
+concurrency:
+  group: kernel-latest
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-24.04
