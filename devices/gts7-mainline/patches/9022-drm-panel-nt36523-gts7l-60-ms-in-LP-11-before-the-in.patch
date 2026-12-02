@@ -1,0 +1,32 @@
+From 60e0d73f1da3be5e48465c37f3ef88a65a407f2d Mon Sep 17 00:00:00 2001
+From: s7buntu <s7buntu@localhost>
+Date: Wed, 2 Dec 2026 14:51:37 +0000
+Subject: [PATCH] drm/panel: nt36523: gts7l: 60 ms in LP-11 before the init
+ commands
+
+Samsung's driver for the PPA957DB1 panel waits 60 ms with the lanes in
+LP-11 after reset (samsung,lp11_sleep_ms_time) before the on-commands.
+---
+ drivers/gpu/drm/panel/panel-novatek-nt36523.c | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/drivers/gpu/drm/panel/panel-novatek-nt36523.c b/drivers/gpu/drm/panel/panel-novatek-nt36523.c
+index f835ed1e1..96f4aad0d 100644
+--- a/drivers/gpu/drm/panel/panel-novatek-nt36523.c
++++ b/drivers/gpu/drm/panel/panel-novatek-nt36523.c
+@@ -911,6 +911,12 @@ static int gts7l_csot_init_sequence(struct panel_info *pinfo)
+ 	 * for the PPA957DB1 panel, packet for packet, followed by what the
+ 	 * vendor driver sends after it (120 Hz rate select, display on).
+ 	 */
++
++	/* The vendor driver keeps the lanes in LP-11 for 60 ms after reset
++	 * (samsung,lp11_sleep_ms_time) before the first command.
++	 */
++	mipi_dsi_msleep(&dsi_ctx, 60);
++
+ 	mipi_dsi_dual_dcs_write_seq_multi(&dsi_ctx, dsi0, dsi1, 0xff, 0x10);
+ 	mipi_dsi_dual_dcs_write_seq_multi(&dsi_ctx, dsi0, dsi1, 0xb9, 0x05);
+ 	mipi_dsi_dual_dcs_write_seq_multi(&dsi_ctx, dsi0, dsi1, 0xff, 0x20);
+-- 
+2.56.1
+

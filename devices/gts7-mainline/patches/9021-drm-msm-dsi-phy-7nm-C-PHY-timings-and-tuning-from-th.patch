@@ -1,0 +1,142 @@
+From 40fff611754e31fa9882fe7bb7fff1d3a3a29739 Mon Sep 17 00:00:00 2001
+From: s7buntu <s7buntu@localhost>
+Date: Wed, 2 Dec 2026 14:51:01 +0000
+Subject: [PATCH] drm/msm/dsi: phy 7nm: C-PHY timings and tuning from the
+ device tree
+
+The vendor kernel programs C-PHY panels with per-panel PHY timings
+(qcom,mdss-dsi-panel-phy-timings) and per-panel drive tuning
+(VREG_CTRL_0, CTRL_2, RESCODE_OFFSET_TOP/BOT/MID, STR_SWI_CAL_SEL).
+Mainline computes the timings and uses fixed tuning, and for the
+Galaxy Tab S7 11" (NT36523 PPA957DB1, 998 MHz) every timing differs
+(e.g. hs_exit 0x27 vs 0x11, clk_pre 0x2b vs 0x3e).
+
+Take optional qcom,cphy-timings (14 bytes, vendor layout) and
+qcom,cphy-tuning (6 values) from the PHY node, written at the same
+point of the enable sequence as the vendor driver does; set Samsung's
+values for the gts7l native-display device tree.
+---
+ ...m8250-samsung-gts7lwifi-native-display.dts | 18 ++++++++
+ drivers/gpu/drm/msm/dsi/phy/dsi_phy_7nm.c     | 43 ++++++++++++++++++-
+ 2 files changed, 60 insertions(+), 1 deletion(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7lwifi-native-display.dts b/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7lwifi-native-display.dts
+index bfbb1e3dc..71aa41be3 100644
+--- a/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7lwifi-native-display.dts
++++ b/arch/arm64/boot/dts/qcom/sm8250-samsung-gts7lwifi-native-display.dts
+@@ -94,6 +94,15 @@ &mdss_dsi0_out {
+ &mdss_dsi0_phy {
+ 	vdds-supply = <&vreg_l5a_0p88>;
+ 	phy-type = <PHY_TYPE_CPHY>;
++
++	/*
++	 * Samsung's PPA957DB1 panel settings (techpack NT36523_PPA957DB1 dtsi):
++	 * qcom,mdss-dsi-panel-phy-timings at 998 MHz, and samsung,phy_vreg_ctrl_0,
++	 * phy_ctrl2, phy_offset_top/bot/mid_ctrl, phy_str_swi_cal_sel_ctrl.
++	 */
++	qcom,cphy-timings = /bits/ 8 <0x00 0x24 0x0a 0x0a 0x11 0x3e 0x0d 0x1e
++				    0x0a 0x02 0x04 0x00 0x1e 0x1a>;
++	qcom,cphy-tuning = <0x50 0x64 0x1f 0x1f 0x1f 0x04>;
+ 	status = "okay";
+ };
+ 
+@@ -115,5 +124,14 @@ &mdss_dsi1_out {
+ &mdss_dsi1_phy {
+ 	vdds-supply = <&vreg_l5a_0p88>;
+ 	phy-type = <PHY_TYPE_CPHY>;
++
++	/*
++	 * Samsung's PPA957DB1 panel settings (techpack NT36523_PPA957DB1 dtsi):
++	 * qcom,mdss-dsi-panel-phy-timings at 998 MHz, and samsung,phy_vreg_ctrl_0,
++	 * phy_ctrl2, phy_offset_top/bot/mid_ctrl, phy_str_swi_cal_sel_ctrl.
++	 */
++	qcom,cphy-timings = /bits/ 8 <0x00 0x24 0x0a 0x0a 0x11 0x3e 0x0d 0x1e
++				    0x0a 0x02 0x04 0x00 0x1e 0x1a>;
++	qcom,cphy-tuning = <0x50 0x64 0x1f 0x1f 0x1f 0x04>;
+ 	status = "okay";
+ };
+diff --git a/drivers/gpu/drm/msm/dsi/phy/dsi_phy_7nm.c b/drivers/gpu/drm/msm/dsi/phy/dsi_phy_7nm.c
+index 5d805a797..f1981e4f9 100644
+--- a/drivers/gpu/drm/msm/dsi/phy/dsi_phy_7nm.c
++++ b/drivers/gpu/drm/msm/dsi/phy/dsi_phy_7nm.c
+@@ -8,6 +8,7 @@
+ #include <linux/clk.h>
+ #include <linux/clk-provider.h>
+ #include <linux/iopoll.h>
++#include <linux/of.h>
+ 
+ #include "dsi_phy.h"
+ #include "dsi.xml.h"
+@@ -957,6 +958,31 @@ static void dsi_phy_hw_v4_0_lane_settings(struct msm_dsi_phy *phy)
+ 	}
+ }
+ 
++/*
++ * Board tuning for C-PHY panels, as the vendor kernel applies it per panel:
++ *  "qcom,cphy-timings": the 14 TIMING_CTRL bytes of the vendor's
++ *     qcom,mdss-dsi-panel-phy-timings (only CTRL_0 and CTRL_4..11 are used
++ *     in C-PHY mode), instead of the computed values;
++ *  "qcom,cphy-tuning": VREG_CTRL_0, CTRL_2, RESCODE_OFFSET_TOP, _BOT, _MID,
++ *     STR_SWI_CAL_SEL (the vendor's samsung,phy_* panel properties).
++ */
++static void dsi_7nm_cphy_apply_tuning(struct msm_dsi_phy *phy)
++{
++	void __iomem *base = phy->base;
++	u32 t[6];
++
++	if (of_property_read_u32_array(phy->pdev->dev.of_node, "qcom,cphy-tuning",
++				       t, ARRAY_SIZE(t)))
++		return;
++
++	writel(t[0], base + REG_DSI_7nm_PHY_CMN_VREG_CTRL_0);
++	writel(t[1], base + REG_DSI_7nm_PHY_CMN_CTRL_2);
++	writel(t[2], base + REG_DSI_7nm_PHY_CMN_GLBL_RESCODE_OFFSET_TOP_CTRL);
++	writel(t[3], base + REG_DSI_7nm_PHY_CMN_GLBL_RESCODE_OFFSET_BOT_CTRL);
++	writel(t[4], base + REG_DSI_7nm_PHY_CMN_GLBL_RESCODE_OFFSET_MID_CTRL);
++	writel(t[5], base + REG_DSI_7nm_PHY_CMN_GLBL_STR_SWI_CAL_SEL_CTRL);
++}
++
+ static int dsi_7nm_phy_enable(struct msm_dsi_phy *phy,
+ 			      struct msm_dsi_phy_clk_request *clk_req)
+ {
+@@ -973,6 +999,7 @@ static int dsi_7nm_phy_enable(struct msm_dsi_phy *phy,
+ 	u32 glbl_pemph_ctrl_0;
+ 	u32 glbl_str_swi_cal_sel_ctrl, glbl_hstx_str_ctrl_0;
+ 	u32 glbl_rescode_top_ctrl, glbl_rescode_bot_ctrl;
++	u8 cphy_t[14];
+ 	u32 data;
+ 
+ 	DBG("");
+@@ -1136,6 +1163,9 @@ static int dsi_7nm_phy_enable(struct msm_dsi_phy *phy,
+ 	       base + REG_DSI_7nm_PHY_CMN_GLBL_RESCODE_OFFSET_BOT_CTRL);
+ 	writel(0x55, base + REG_DSI_7nm_PHY_CMN_GLBL_LPTX_STR_CTRL);
+ 
++	if (phy->cphy_mode)
++		dsi_7nm_cphy_apply_tuning(phy);
++
+ 	/* Remove power down from all blocks */
+ 	writel(0x7f, base + REG_DSI_7nm_PHY_CMN_CTRL_0);
+ 
+@@ -1153,7 +1183,18 @@ static int dsi_7nm_phy_enable(struct msm_dsi_phy *phy,
+ 	}
+ 
+ 	/* DSI PHY timings */
+-	if (phy->cphy_mode) {
++	if (phy->cphy_mode && !of_property_read_u8_array(phy->pdev->dev.of_node,
++					"qcom,cphy-timings", cphy_t, sizeof(cphy_t))) {
++		writel(cphy_t[0], base + REG_DSI_7nm_PHY_CMN_TIMING_CTRL_0);
++		writel(cphy_t[4], base + REG_DSI_7nm_PHY_CMN_TIMING_CTRL_4);
++		writel(cphy_t[5], base + REG_DSI_7nm_PHY_CMN_TIMING_CTRL_5);
++		writel(cphy_t[6], base + REG_DSI_7nm_PHY_CMN_TIMING_CTRL_6);
++		writel(cphy_t[7], base + REG_DSI_7nm_PHY_CMN_TIMING_CTRL_7);
++		writel(cphy_t[8], base + REG_DSI_7nm_PHY_CMN_TIMING_CTRL_8);
++		writel(cphy_t[9], base + REG_DSI_7nm_PHY_CMN_TIMING_CTRL_9);
++		writel(cphy_t[10], base + REG_DSI_7nm_PHY_CMN_TIMING_CTRL_10);
++		writel(cphy_t[11], base + REG_DSI_7nm_PHY_CMN_TIMING_CTRL_11);
++	} else if (phy->cphy_mode) {
+ 		writel(0x00, base + REG_DSI_7nm_PHY_CMN_TIMING_CTRL_0);
+ 		writel(timing->hs_exit, base + REG_DSI_7nm_PHY_CMN_TIMING_CTRL_4);
+ 		writel(timing->shared_timings.clk_pre,
+-- 
+2.56.1
+
