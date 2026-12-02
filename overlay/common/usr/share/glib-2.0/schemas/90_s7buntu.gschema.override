@@ -37,6 +37,9 @@ button-layout='appmenu:minimize,close'
 sleep-inactive-battery-type='nothing'
 sleep-inactive-ac-type='nothing'
 power-button-action='nothing'
+# Automatic brightness off: the ambient light bridge isn't calibrated against
+# this panel's levels and pulled against the slider (owner, 2026-12-02).
+ambient-enabled=false
 idle-dim=true
 
 [org.gnome.desktop.session]
