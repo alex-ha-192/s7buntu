@@ -11,10 +11,6 @@
   (was upowerd+udev ~40% of a core and ~2000 IRQ/s): patch 9017 debounces the charger's reports
   (on the PC's USB port its input flips online/offline about once a second).
 - **Kernel-only update fully without buttons (10:46):** Fedora restarts itself into Download Mode.
-- **Native display (10:47):** MDSS drives the NT36523 over both DSI links, backlight device
-  `ae94000.dsi.0` (0-382), GNOME composited on the Adreno (`GPU /dev/dri/card1 selected
-  primary`), CPU 94% idle after boot. With the EDID (patch 9016) GNOME's brightness code no
-  longer fails. Picture quality and the brightness slider: owner to confirm.
 - UCM profile found (no "use case configuration" error since 10:54); speaker routing set.
 - **GNOME login (10:35):** user session started and stayed up (no gnome-shell crash), no more
   "unsafe path transition" from systemd-tmpfiles.
@@ -65,6 +61,13 @@
   user services (PipeWire/GNOME Camera) and DMA-heap access for the logged-in user.
 
 ### Left to do, and why
+- **Native display is broken on the panel (owner, 12:55):** "a row of colour wherever it draws";
+  the bootloader's warning screen is fine. Kernel side looked healthy (both DSI links bound, no
+  DSI errors, backlight device, GNOME on the GPU), so the picture data reaches the panel wrong:
+  suspects are the C-PHY path (mainline's 7nm PHY enable still says "TODO: CPHY enable path"),
+  the PLL handover ("DSI PLL(0) lock failed" at probe), or the panel init sequence. Reverted to
+  the framebuffer at 12:56. Brightness on this panel is DCS-only (0x51; the ISL98608 is a bias
+  buck), so it needs either a working native display or a small DCS-over-the-live-link driver.
 All of these need the tablet, which has been stuck in fastboot since 01:32 (see "Needs me"):
 - Verify Download Mode over USB (`s7buntu reboot-download`), then kernel-only update to Fedora.
 - Wi-Fi, Bluetooth, sound (left/right, all four speakers), GPU firmware: fixes are in, unconfirmed.
@@ -255,4 +258,7 @@ All of these need the tablet, which has been stuck in fastboot since 01:32 (see 
 - 12:42 Idle check after an hour: upowerd+udev back to ~11% — the charger's online state itself
   flips ~1/s on the PC port, which the first 9017 reported every time. Reworked: one check 2 s
   after an interrupt. 12:51: load 0.39, 1 uevent/10 s. Still no login (Needs me).
+- 12:55 **Owner: the native display shows rows of colour wherever it draws** (so no login since
+  10:46 was this). Reverted to the framebuffer kernel at 12:56 (automatic). Native display back
+  to "left to do".
 
