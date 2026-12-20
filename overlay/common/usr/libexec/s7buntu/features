@@ -3,6 +3,8 @@
 # /var/lib/s7buntu/features (written by the initramfs). Started by
 # s7buntu-features.timer until each one is done; each needs the network.
 #   gaming   FEX-Emu (x86 and x86-64 programs), an x86 root filesystem, Steam
+#   lomiri   Ubuntu only: the Lomiri desktop (Ubuntu Touch's shell) as a second
+#            session next to GNOME, from the Ubuntu archive
 F=/var/lib/s7buntu/features
 DONE=/var/lib/s7buntu/features-done
 
@@ -25,26 +27,43 @@ for f in $(cat $F); do
 	[ -e $DONE/$f ] && continue
 	case "$f" in
 	gaming) ;;
+	lomiri) ;;
 	*) echo "unknown feature '$f', ignored"; continue ;;
 	esac
-	if ! /usr/libexec/s7buntu/fex-fetch online; then
+	if [ ! -x /usr/libexec/s7buntu/feature-$f ]; then
+		# e.g. lomiri on Fedora: nothing to do here, so stop asking
+		echo "$f: not available on this distribution, skipped"
+		echo "not available on this distribution" > $DONE/$f
+		continue
+	fi
+	case "$f" in
+	gaming) online() { /usr/libexec/s7buntu/fex-fetch online; }
+		T_START="Setting up Steam"; M_START="Downloading FEX-Emu and Steam (about 2 GB). You'll get a message when it's ready; keep Wi-Fi on."; I_START=system-software-install
+		T_DONE="Steam is ready"; M_DONE="Open Steam from the app grid. The first start downloads Steam itself and takes a few minutes."; I_DONE=steam
+		T_FAIL="Steam setup hit a problem" ;;
+	lomiri) online() { getent hosts ports.ubuntu.com >/dev/null 2>&1; }
+		T_START="Setting up Lomiri"; M_START="Downloading the Ubuntu Touch desktop (Lomiri) from the Ubuntu archive. You'll get a message when it's ready; keep Wi-Fi on."; I_START=system-software-install
+		T_DONE="Lomiri is ready"; M_DONE="Log out, then pick Lomiri from the gear menu on the login screen. GNOME stays the default."; I_DONE=preferences-desktop
+		T_FAIL="Lomiri setup hit a problem" ;;
+	esac
+	if ! online; then
 		echo "$f: not online yet, trying again in 15 minutes"
 		exit 0
 	fi
 	echo "$f: setting up"
 	if [ ! -e $DONE/$f.started ]; then
 		touch $DONE/$f.started
-		notify "Setting up Steam" "Downloading FEX-Emu and Steam (about 2 GB). You'll get a message when it's ready; keep Wi-Fi on." system-software-install
+		notify "$T_START" "$M_START" "$I_START"
 	fi
 	if /usr/libexec/s7buntu/feature-$f; then
 		date > $DONE/$f
 		echo "$f: ready"
-		notify "Steam is ready" "Open Steam from the app grid. The first start downloads Steam itself and takes a few minutes." steam
+		notify "$T_DONE" "$M_DONE" "$I_DONE"
 	else
 		echo "$f: failed, trying again in 15 minutes"
 		if [ ! -e $DONE/$f.failed ]; then
 			touch $DONE/$f.failed
-			notify "Steam setup hit a problem" "It tries again every 15 minutes. Details: journalctl -u s7buntu-features" dialog-warning
+			notify "$T_FAIL" "It tries again every 15 minutes. Details: journalctl -u s7buntu-features" dialog-warning
 		fi
 	fi
 done

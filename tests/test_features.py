@@ -81,3 +81,36 @@ def test_install_steam_entry_is_wired_up():
     assert "NoDisplay=true" in (common / "usr/libexec/s7buntu/feature-gaming").read_text()
     # No spaces in overlay paths (the kernel's initramfs list splits at spaces)
     assert not [p for p in OVERLAY.rglob("*") if " " in p.name]
+
+
+def test_lomiri_feature_is_ubuntu_only_and_wired_up():
+    ubuntu = OVERLAY / "ubuntu/usr/libexec/s7buntu/feature-lomiri"
+    assert ubuntu.stat().st_mode & 0o111
+    subprocess.run(["sh", "-n", str(ubuntu)], check=True)
+    text = ubuntu.read_text()
+    for pkg in ("lomiri", "lomiri-desktop-session", "lomiri-greeter", "lomiri-keyboard",
+                "mir-platform-graphics-gbm-kms"):
+        assert pkg in text
+    assert "wayland-sessions" in text                      # fails unless GDM gets a session entry
+    assert not (OVERLAY / "fedora/usr/libexec/s7buntu/feature-lomiri").exists()
+    common = OVERLAY / "common/usr/libexec/s7buntu"
+    assert "lomiri" in (common / "features").read_text()
+    assert "gaming|lomiri" in (common / "enable-feature").read_text()
+
+
+def test_features_runner_skips_lomiri_when_the_distro_has_no_script(tmp_path):
+    # Run the real runner against a state dir where only "lomiri" is wanted and
+    # no feature-lomiri exists (Fedora): it must mark it done, not retry forever.
+    script = (OVERLAY / "common/usr/libexec/s7buntu/features").read_text()
+    libexec = tmp_path / "libexec"
+    libexec.mkdir()
+    state = tmp_path / "state"
+    state.mkdir()
+    (state / "features").write_text("lomiri\n")
+    script = (script.replace("/var/lib/s7buntu", str(state))
+                    .replace("/usr/libexec/s7buntu", str(libexec)))
+    run = tmp_path / "features"
+    run.write_text(script)
+    out = subprocess.run(["sh", str(run)], capture_output=True, text=True, check=True).stdout
+    assert "not available on this distribution" in out
+    assert (state / "features-done/lomiri").exists()

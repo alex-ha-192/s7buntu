@@ -171,6 +171,17 @@ github.com/miraclestars/android_kernel_samsung_sm8250
   `features` file, `/init --finalize` merges it into `/var/lib/s7buntu/features`, and
   `s7buntu-features.timer` sets up FEX-Emu, an x86-64 RootFS and Steam once online
   (`feature-gaming` + `feature-gaming-distro` per distro, `fex-fetch`). Not yet tested on hardware.
+- Optional "lomiri" (`--lomiri`, GUI checkbox on the system page, Ubuntu only): same
+  `features` mechanism as gaming. `feature-lomiri` (ubuntu overlay) apt-installs `lomiri`,
+  `lomiri-desktop-session`, `lomiri-greeter`, `lomiri-keyboard` and
+  `mir-platform-graphics-gbm-kms` from the 26.04 archive (checked on packages.ubuntu.com:
+  lomiri 0.5.0-10 for arm64; there is no `lomiri-session` package) and fails unless a Lomiri
+  session entry appears, so GDM only offers what exists. GNOME stays the default; Lomiri is
+  picked from the gear menu on the login screen. Fedora skips it (no script, marked done).
+  **Not tested on hardware.** It is Lomiri from the Ubuntu archive on our mainline kernel
+  (Mir on GBM/KMS + Freedreno), not UBports' Halium Ubuntu Touch, which needs the Android
+  vendor kernel. Unknowns to check on the tablet: Mir starts on the native display and on
+  Adreno, UI scale on the 2560x1600 panel (GRID_UNIT_PX), touch rotation, on-screen keyboard.
 - The SteamOS port for the same SM-T870 (github.com/Iamtianyuyang/steamos-tabs7,
   docs in Chinese, **no licence file**: reimplement from its notes, credit it,
   don't copy code) has native display, brightness and s2idle working.

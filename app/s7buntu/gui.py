@@ -187,6 +187,10 @@ class DistroPage(Page):
         self.gaming = QCheckBox("Gaming: also set up Steam and FEX-Emu (runs x86 programs and games;\n"
                                 "installed by the tablet itself once it is on Wi-Fi, about 2 GB)")
         self.body.addWidget(self.gaming)
+        self.lomiri = QCheckBox("Ubuntu Touch desktop (Lomiri): also install it as a second login session\n"
+                                "next to GNOME (Ubuntu only, experimental; installed by the tablet itself)")
+        self.lomiri.setVisible(False)
+        self.body.addWidget(self.lomiri)
         self.status = label("", "muted")
         self.body.addWidget(self.status)
         self.body.addStretch()
@@ -217,6 +221,9 @@ class DistroPage(Page):
 
     def select(self, d: catalog.Distro):
         self.selected = d
+        self.lomiri.setVisible(d.family == "ubuntu")
+        if d.family != "ubuntu":
+            self.lomiri.setChecked(False)
         for k, c in self.cards.items():
             c.set_selected(k == d.id)
         self.changed.emit()
@@ -613,7 +620,8 @@ class MainWindow(QMainWindow):
                                  "framebuffer_display", False, type=bool) else "native-display",
                              test_boot=self.settings.value("test_boot", False, type=bool),
                              kernel_only=self.settings.value("kernel_only", False, type=bool),
-                             gaming=self.p_distro.gaming.isChecked())
+                             gaming=self.p_distro.gaming.isChecked(),
+                             lomiri=self.p_distro.lomiri.isChecked())
         ip = self.p_install
         ip.headline.setText(f"Updating the kernel on your {plan.device.name}" if plan.kernel_only else
                             f"Installing {plan.distro.name} on your {plan.device.name}")

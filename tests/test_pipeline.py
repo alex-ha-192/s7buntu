@@ -219,3 +219,16 @@ def test_full_install_starts_the_installer_even_over_an_installed_system(tmp_pat
     assert calls[1:3] == ["reboot_download", "download"]
     kind, cmdline = calls[3]
     assert kind == "flash" and "s7.install" not in cmdline.split() and "s7.distro=fedora" in cmdline
+
+
+def test_lomiri_feature_only_on_ubuntu(tmp_path):
+    cat = catalog.load()
+    def plan(distro, **kw):
+        return pipeline.Plan(cat.devices["gts7lwifi"], cat.kernels["mainline"], cat.distros[distro],
+                             workdir=tmp_path / "work", **kw)
+    assert pipeline.features(plan("ubuntu-26.04", lomiri=True)) == ["lomiri"]
+    assert pipeline.features(plan("ubuntu-26.04", lomiri=True, gaming=True)) == ["gaming", "lomiri"]
+    assert pipeline.features(plan("fedora-45-workstation", lomiri=True)) == []
+    # kernel-only: the family read from the tablet decides
+    assert pipeline.features(plan("fedora-45-workstation", lomiri=True, distro_family="ubuntu")) == ["lomiri"]
+    assert pipeline.features(plan("ubuntu-26.04")) == []

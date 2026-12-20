@@ -3,8 +3,8 @@
 # its setup now; run as root through pkexec (org.s7buntu.features.policy).
 set -eu
 case "${1:-}" in
-gaming) ;;
-*) echo "usage: enable-feature gaming" >&2; exit 2 ;;
+gaming|lomiri) ;;
+*) echo "usage: enable-feature gaming|lomiri" >&2; exit 2 ;;
 esac
 F=/var/lib/s7buntu/features
 mkdir -p /var/lib/s7buntu

@@ -32,11 +32,15 @@ class Plan:
     kernel_only: bool = False            # new kernel and modules for the installed system
     distro_family: str = ""              # overrides distro.family (kernel-only: read from the tablet)
     gaming: bool = False                 # FEX-Emu + Steam, set up on the tablet once it has network
+    lomiri: bool = False                 # Ubuntu only: Lomiri (Ubuntu Touch's shell) as a second session
 
 
 def features(plan: Plan) -> list[str]:
     """Optional parts the installed system sets up itself (s7buntu-features.service)."""
-    return ["gaming"] if plan.gaming else []
+    out = ["gaming"] if plan.gaming else []
+    if plan.lomiri and (plan.distro_family or plan.distro.family) == "ubuntu":
+        out.append("lomiri")
+    return out
 
 
 def send_features(inst: "Installer", feats: list[str], r: "Reporter") -> None:

@@ -49,6 +49,7 @@ def _plan(cat, a) -> pipeline.Plan:
                          test_boot=getattr(a, "test_boot", False),
                          kernel_only=getattr(a, "kernel_only", False),
                          gaming=getattr(a, "gaming", False),
+                         lomiri=getattr(a, "lomiri", False),
                          **({"workdir": Path(a.workdir)} if a.workdir else {}))
 
 
@@ -114,6 +115,10 @@ def main(argv=None):
                         help="also set up FEX-Emu (x86 programs) and Steam; the tablet installs "
                              "them itself once it is online (with --kernel-only: add them to "
                              "the installed system)")
+        sp.add_argument("--lomiri", action="store_true",
+                        help="Ubuntu only: also install the Lomiri desktop (Ubuntu Touch's shell) "
+                             "as a second session next to GNOME; the tablet installs it itself "
+                             "once it is online. Experimental.")
 
     b = sub.add_parser("boot-images", help="build boot, dtbo and vbmeta images (and an Odin AP tar)")
     common(b)

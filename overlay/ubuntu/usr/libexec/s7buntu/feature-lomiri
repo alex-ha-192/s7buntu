@@ -1,0 +1,33 @@
+#!/bin/sh
+# S7-buntu "lomiri" feature (Ubuntu only): the Lomiri desktop, the shell of
+# Ubuntu Touch, as a second session next to GNOME. GNOME stays the default;
+# pick Lomiri from the gear menu on the login screen.
+#
+# This is Lomiri from the Ubuntu archive running on this tablet's mainline
+# kernel (Mir on GBM/KMS, Freedreno). It is not UBports' Halium-based Ubuntu
+# Touch image, which needs the Android vendor kernel. Experimental: not yet
+# confirmed on the tablet.
+set -eu
+export DEBIAN_FRONTEND=noninteractive
+STATE=/var/lib/s7buntu
+
+apt-get update
+# lomiri: the shell. lomiri-desktop-session: the display manager session entry.
+# lomiri-greeter / lomiri-keyboard: login screen and on-screen keyboard.
+# mir-platform-graphics-gbm-kms: Mir's driver for the tablet's display.
+apt-get install -y -q -o Dpkg::Options::=--force-confold \
+	lomiri lomiri-desktop-session lomiri-greeter lomiri-keyboard \
+	mir-platform-graphics-gbm-kms
+
+# The session must now be offered by GDM; if not, the setup did not work
+found=
+for d in /usr/share/wayland-sessions /usr/share/xsessions; do
+	for f in "$d"/*lomiri*.desktop; do
+		[ -e "$f" ] && found=$f
+	done
+done
+[ -n "$found" ] || { echo "lomiri: installed, but no Lomiri session entry was found"; exit 1; }
+echo "lomiri: session entry $found"
+
+mkdir -p $STATE
+echo "$found" > $STATE/lomiri-session
